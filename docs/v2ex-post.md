@@ -41,7 +41,7 @@ RackNerd 的 ctrl 面板在手机上用着挺难受——要开浏览器、登�
 
 **截图**
 
-（把下面这几行的 Markdown 图片语法贴进去，记得图片要单独占一行）
+用下面这三行（Markdown 图片语法，每张单独占一行）：
 
 ![服务器列表](https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/list.png)
 
@@ -49,8 +49,9 @@ RackNerd 的 ctrl 面板在手机上用着挺难受——要开浏览器、登�
 
 ![API 调试台](https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/console.png)
 
+如果想让三张图并排成一行，可以改用下面这个 HTML 表格。**注意：V2EX 的 Markdown 渲染器对原始 HTML 支持不保证，很可能被转义成纯文本显示出来**。发帖前一定要在预览里确认；一旦表格没渲染，就退回上面那三行。
 
-
+```html
 <table>
   <tr>
     <td align="center"><img src="https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/list.png" width="240" alt="服务器列表"><br><sub>多机列表 · 状态与用量一览</sub></td>
@@ -58,6 +59,7 @@ RackNerd 的 ctrl 面板在手机上用着挺难受——要开浏览器、登�
     <td align="center"><img src="https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/console.png" width="240" alt="API 调试台"><br><sub>原始 API 调试台</sub></td>
   </tr>
 </table>
+```
 
 截图里是演示数据，主机名和 IP 用的都是 RFC 5737 文档地址，没有真实服务器信息。
 
