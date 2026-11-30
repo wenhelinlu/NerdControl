@@ -25,14 +25,19 @@ android {
     }
 
     signingConfigs {
-        // Populated only when all four variables are present. On a public CI
-        // runner they come from repository secrets; locally they are simply
-        // absent and the fallback below keeps `assembleRelease` runnable.
+        // Populated only when all four variables are set. The CI job always
+        // exports them, so an absent keystore arrives as "" rather than null —
+        // hence isNullOrBlank, since file("") throws during configuration.
         val ksPath = System.getenv("KEYSTORE_PATH")
         val ksPassword = System.getenv("KEYSTORE_PASSWORD")
         val ksAlias = System.getenv("KEY_ALIAS")
         val ksKeyPassword = System.getenv("KEY_PASSWORD")
-        if (ksPath != null && ksPassword != null && ksAlias != null && ksKeyPassword != null) {
+        if (
+            !ksPath.isNullOrBlank() &&
+            !ksPassword.isNullOrBlank() &&
+            !ksAlias.isNullOrBlank() &&
+            !ksKeyPassword.isNullOrBlank()
+        ) {
             create("release") {
                 storeFile = file(ksPath)
                 storePassword = ksPassword
