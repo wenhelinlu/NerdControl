@@ -1,0 +1,161 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer run for the same ref cancels the older one, so a push during a build
+# does not leave a stale APK waiting to be published.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and assemble
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # gradle/gradle-daemon-jvm.properties asks for JDK 25; providing it here
+      # avoids a toolchain download on every run.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: android-actions/setup-android@v3
+
+      # compileSdk 37 needs platforms;android-37.0, which the runner image does
+      # not ship yet. Several build-tools candidates are installed because AGP
+      # picks its own default and it changes between AGP releases.
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "build-tools;36.1.0" \
+            "build-tools;35.0.0" \
+            "platform-tools"
+
+      # Four optional secrets. Without them the build still succeeds and signs
+      # with the debug key, which is fine for sideloading but cannot upgrade an
+      # install signed with a real release key.
+      - name: Prepare signing key
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing with the release keystore."
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "::warning::KEYSTORE_BASE64 is not set, so the release APK is debug-signed."
+          fi
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
+      # On a tag the version comes from the tag, otherwise app/build.gradle.kts
+      # is used unchanged.
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            NAME="${GITHUB_REF#refs/tags/v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$NAME"
+            PATCH="${PATCH%%-*}"
+            CODE=$(( ${MAJOR:-0} * 10000 + ${MINOR:-0} * 100 + ${PATCH:-0} ))
+          else
+            NAME="snapshot-${GITHUB_SHA::7}"
+            CODE=""
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "apk=NerdControl-${NAME}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble release
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ -n "${{ steps.version.outputs.code }}" ]; then
+            ARGS+=("-PappVersionName=${{ steps.version.outputs.name }}")
+            ARGS+=("-PappVersionCode=${{ steps.version.outputs.code }}")
+          fi
+          ./gradlew :app:assembleRelease --console=plain "${ARGS[@]}"
+
+      - name: Collect APK
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/apk/release/app-release.apk \
+             "$RUNNER_TEMP/out/${{ steps.version.outputs.apk }}"
+
+      - name: Show signature
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/out/${{ steps.version.outputs.apk }}" | head -3
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: ${{ runner.temp }}/out/*.apk
+          if-no-files-found: error
+
+      # The keystore only ever lived in $RUNNER_TEMP, but removing it explicitly
+      # keeps it out of any later step's reach.
+      - name: Purge signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          APK=$(ls dist/*.apk)
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NerdControl $VERSION" \
+            --generate-notes \
+            "$APK#NerdControl $VERSION"

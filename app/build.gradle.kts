@@ -3,6 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// CI overrides these from the git tag, so a release never ships with the
+// version baked into the repository by hand.
+val appVersionName: String = providers.gradleProperty("appVersionName").getOrElse("1.0")
+val appVersionCode: Int = providers.gradleProperty("appVersionCode").getOrElse("1").toInt()
+
 android {
     namespace = "com.lm.ll.nerdcontrol"
     compileSdk {
@@ -13,10 +18,28 @@ android {
         applicationId = "com.lm.ll.nerdcontrol"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        // Populated only when all four variables are present. On a public CI
+        // runner they come from repository secrets; locally they are simply
+        // absent and the fallback below keeps `assembleRelease` runnable.
+        val ksPath = System.getenv("KEYSTORE_PATH")
+        val ksPassword = System.getenv("KEYSTORE_PASSWORD")
+        val ksAlias = System.getenv("KEY_ALIAS")
+        val ksKeyPassword = System.getenv("KEY_PASSWORD")
+        if (ksPath != null && ksPassword != null && ksAlias != null && ksKeyPassword != null) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPassword
+                keyAlias = ksAlias
+                keyPassword = ksKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +48,8 @@ android {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**", "com.lm.ll.nerdcontrol.**")
             }
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
