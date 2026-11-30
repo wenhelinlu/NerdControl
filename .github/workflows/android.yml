@@ -23,16 +23,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # gradle/gradle-daemon-jvm.properties asks for JDK 25; providing it here
       # avoids a toolchain download on every run.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       # setup-android provides sdkmanager on PATH and accepts the licenses. The
       # runner image already has the SDK, so nothing is installed here.
@@ -72,7 +72,7 @@ jobs:
 
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest
@@ -123,7 +123,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/out/${{ steps.version.outputs.apk }}" | head -3
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: apk
           path: ${{ runner.temp }}/out/*.apk
@@ -144,7 +144,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: apk
           path: dist
