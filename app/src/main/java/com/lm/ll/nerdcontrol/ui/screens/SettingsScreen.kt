@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -43,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -183,7 +184,7 @@ fun SettingsScreen(
             GroupLabel(strings.support)
             SettingsGroup {
                 ActionRow(
-                    icon = Icons.Default.Favorite,
+                    icon = rememberVectorPainter(Icons.Default.Favorite),
                     title = strings.donate,
                     subtitle = strings.donateSubtitle,
                     onClick = onDonate,
@@ -201,7 +202,7 @@ fun SettingsScreen(
                 }
                 GroupDivider()
                 ActionRow(
-                    icon = Icons.Default.Code,
+                    icon = painterResource(R.drawable.ic_github),
                     title = strings.repoTitle,
                     subtitle = strings.repoSubtitle,
                     onClick = {
@@ -269,7 +270,7 @@ private fun GroupDivider() {
  */
 @Composable
 private fun ActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.painter.Painter,
     title: String,
     subtitle: String,
     onClick: () -> Unit,

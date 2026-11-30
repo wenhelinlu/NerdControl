@@ -13,7 +13,7 @@
 - **中/英双语 + 明暗主题**：即时切换，不需要重启 Activity。
 - **两套配色**：Material You（Monet，跟随壁纸/系统主题色取色）与固定品牌绿，可与明暗主题自由组合；选择会持久化。首次启动默认 Monet。
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
-- **凭据加密存储**：API hash 用 AndroidKeyStore（AES/GCM）加密后落盘。
+- **凭据加密存储**：API hash 用 AndroidKeyStore（AES/GCM）加密后保存在本地。
 
 ## 界面
 

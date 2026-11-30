@@ -49,6 +49,16 @@ RackNerd 的 ctrl 面板在手机上用着挺难受——要开浏览器、登�
 
 ![API 调试台](https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/console.png)
 
+
+
+<table>
+  <tr>
+    <td align="center"><img src="https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/list.png" width="240" alt="服务器列表"><br><sub>多机列表 · 状态与用量一览</sub></td>
+    <td align="center"><img src="https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/detail.png" width="240" alt="服务器详情"><br><sub>详情 · 电源控制与资源用量</sub></td>
+    <td align="center"><img src="https://cdn.jsdelivr.net/gh/wenhelinlu/NerdControl@main/docs/screens/console.png" width="240" alt="API 调试台"><br><sub>原始 API 调试台</sub></td>
+  </tr>
+</table>
+
 截图里是演示数据，主机名和 IP 用的都是 RFC 5737 文档地址，没有真实服务器信息。
 
 **链接**
