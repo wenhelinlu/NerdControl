@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The donation QR codes are opened by name at runtime through
+  Resources.getIdentifier(), so the shrinker cannot see them being used and
+  would otherwise strip both images from the release build. Naming them here
+  keeps them in the APK.
+
+  This is also why the donate screen degrades to "No code added yet" instead of
+  crashing when a file is missing: the lookup returns 0 either way.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/donate_alipay,@drawable/donate_wechat" />

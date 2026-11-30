@@ -32,7 +32,7 @@ release 构建（开启 R8）：
 .\gradlew.bat :app:assembleRelease
 ```
 
-产物 `app-release.apk`，约 3.9 MB。没配签名密钥时用 debug key 签名，能直接装机。
+产物 `app-release.apk`，约 4.2 MB。没配签名密钥时用 debug key 签名，能直接装机。
 
 ### 自动构建
 
@@ -119,6 +119,7 @@ ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位�
 
 - `minSdk 31`（Android 12），`targetSdk 37`。
 - 生产环境只允许 HTTPS；`res/xml/network_security_config.xml` 仅对 `10.0.2.2` / `127.0.0.1` / `localhost` 放行明文，方便本地 mock 联调。
+- 收款码图片是运行时按名字查找的（`Resources.getIdentifier`），R8 看不到引用会把它当无用资源删掉，所以 `res/raw/keep.xml` 里用 `tools:keep` 保留了这两个文件名。**新增同类"按名字加载"的资源时要一起加进去**，否则 release 包会静默丢图（debug 包正常，只有 release 才暴露）。
 - 本项目与 RackNerd 无隶属关系。
 
 ## 构建环境
