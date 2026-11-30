@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">NerdControl</string>
+
+    <!--
+      收款码里编码的内容，用来在捐助页提供“直接打开支付应用”的按钮。
+      换收款码时请同步更新这两条；留空则对应按钮自动隐藏。
+    -->
+    <string name="donate_alipay_link" translatable="false">https://qr.alipay.com/fkx18886xnsfismo8oq2t03</string>
+    <string name="donate_wechat_link" translatable="false">wxp://f2f0gl0l84vIZmW67qrU_t40bGNUxUVTbuQKSnFn_h8TShY</string>
+
+    <!-- 设置页「开源仓库」一行指向的地址。 -->
+    <string name="repo_url" translatable="false">https://github.com/wenhelinlu/NerdControl</string>
+</resources>

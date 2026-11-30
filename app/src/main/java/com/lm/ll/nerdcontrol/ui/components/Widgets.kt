@@ -1,0 +1,199 @@
+package com.lm.ll.nerdcontrol.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.lm.ll.nerdcontrol.data.model.ResourceStat
+import com.lm.ll.nerdcontrol.data.model.formatBytes
+import com.lm.ll.nerdcontrol.ui.theme.LocalStatusColors
+import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
+
+/** Small pill showing online/offline/unknown with a coloured dot. */
+@Composable
+fun StatusPill(online: Boolean?, modifier: Modifier = Modifier) {
+    val strings = LocalStrings.current
+    val statusColors = LocalStatusColors.current
+    val (label, color) = when (online) {
+        true -> strings.online to statusColors.online
+        false -> strings.offline to statusColors.offline
+        null -> strings.unknownState to statusColors.unknown
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Full-width usage bar on its own, used where the caller draws its own labels. */
+@Composable
+fun UsageBar(ratio: Float, tint: Color, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        progress = { ratio.coerceIn(0f, 1f) },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(50)),
+        color = tint,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+        drawStopIndicator = {},
+    )
+}
+
+/**
+ * A labelled usage bar; [stat] may be null when the panel omits the field.
+ *
+ * The panel reports bytes for every resource, so [formatBytes] is applied
+ * directly — there is no per-field unit to guess.
+ *
+ * When [ResourceStat.usageKnown] is false the bar renders as an empty track and
+ * the text shows the capacity alone: the panel returned a `total,0,total,0`
+ * stub, so drawing "0 %" would misreport the machine as idle.
+ */
+@Composable
+fun ResourceBar(
+    label: String,
+    stat: ResourceStat?,
+    modifier: Modifier = Modifier,
+    detail: ((ResourceStat) -> String)? = null,
+) {
+    val strings = LocalStrings.current
+    val render: (ResourceStat) -> String = detail ?: { s ->
+        when {
+            !s.usageKnown -> "${formatBytes(s.total)} · ${strings.usageNotReported}"
+            s.total > 0 -> "${formatBytes(s.used)} / ${formatBytes(s.total)}"
+            else -> "${s.percentValue.toInt()}%"
+        }
+    }
+    val ratio = if (stat?.usageKnown == true) stat.ratio else 0f
+    val percent = stat?.takeIf { it.usageKnown }?.percentValue
+    val tint = when {
+        percent == null -> MaterialTheme.colorScheme.outline
+        percent >= 90f -> LocalStatusColors.current.offline
+        percent >= 70f -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = if (stat == null) strings.notReported else render(stat),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        if (percent == null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        } else {
+            UsageBar(ratio = ratio, tint = tint)
+        }
+    }
+}
+
+/** Monospaced key/value row used throughout the detail screen. */
+@Composable
+fun FieldRow(
+    label: String,
+    value: String?,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val strings = LocalStrings.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(112.dp),
+        )
+        Text(
+            text = value?.takeIf { it.isNotBlank() } ?: strings.notReported,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (value.isNullOrBlank()) MaterialTheme.colorScheme.outline else valueColor,
+        )
+    }
+}
+
+/** Section wrapper with a title. */
+@Composable
+fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+        content()
+    }
+}

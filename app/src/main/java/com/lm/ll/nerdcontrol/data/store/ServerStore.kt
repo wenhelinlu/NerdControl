@@ -1,0 +1,127 @@
+package com.lm.ll.nerdcontrol.data.store
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.lm.ll.nerdcontrol.data.model.DEFAULT_ENDPOINT
+import com.lm.ll.nerdcontrol.data.model.Server
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nerd_control")
+
+/** Persists the server list plus the app settings as JSON inside DataStore. */
+class ServerStore(
+    private val context: Context,
+    private val cipher: CredentialCipher = CredentialCipher.create(context),
+) {
+
+    val servers: Flow<List<Server>> = context.dataStore.data.map { prefs ->
+        ServerCodec.decode(prefs[KEY_SERVERS], cipher)
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        AppSettings(
+            language = prefs[KEY_LANGUAGE] ?: "system",
+            theme = prefs[KEY_THEME] ?: "system",
+            palette = prefs[KEY_PALETTE] ?: "monet",
+            refreshSeconds = prefs[KEY_REFRESH]?.toIntOrNull() ?: 0,
+        )
+    }
+
+    suspend fun upsert(server: Server) {
+        context.dataStore.edit { prefs ->
+            val current = ServerCodec.decode(prefs[KEY_SERVERS], cipher).toMutableList()
+            val index = current.indexOfFirst { it.id == server.id }
+            if (index >= 0) current[index] = server else current.add(server)
+            prefs[KEY_SERVERS] = ServerCodec.encode(current, cipher)
+        }
+    }
+
+    suspend fun delete(id: String) {
+        context.dataStore.edit { prefs ->
+            val current = ServerCodec.decode(prefs[KEY_SERVERS], cipher).filterNot { it.id == id }
+            prefs[KEY_SERVERS] = ServerCodec.encode(current, cipher)
+        }
+    }
+
+    suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        context.dataStore.edit { prefs ->
+            val current = AppSettings(
+                language = prefs[KEY_LANGUAGE] ?: "system",
+                theme = prefs[KEY_THEME] ?: "system",
+                palette = prefs[KEY_PALETTE] ?: "monet",
+                refreshSeconds = prefs[KEY_REFRESH]?.toIntOrNull() ?: 0,
+            )
+            val next = transform(current)
+            prefs[KEY_LANGUAGE] = next.language
+            prefs[KEY_THEME] = next.theme
+            prefs[KEY_PALETTE] = next.palette
+            prefs[KEY_REFRESH] = next.refreshSeconds.toString()
+        }
+    }
+
+    companion object {
+        private val KEY_SERVERS = stringPreferencesKey("servers_json")
+        private val KEY_LANGUAGE = stringPreferencesKey("language")
+        private val KEY_THEME = stringPreferencesKey("theme")
+        private val KEY_PALETTE = stringPreferencesKey("palette")
+        private val KEY_REFRESH = stringPreferencesKey("refresh_seconds")
+    }
+}
+
+/** JSON round-trip for the server list; the hash field is encrypted at rest. */
+object ServerCodec {
+
+    fun encode(servers: List<Server>, cipher: CredentialCipher): String {
+        val array = JSONArray()
+        servers.forEach { server ->
+            array.put(
+                JSONObject()
+                    .put("id", server.id)
+                    .put("name", server.name)
+                    .put("key", server.key)
+                    .put("hash", cipher.encrypt(server.hash))
+                    .put("endpoint", server.endpoint)
+                    .put("createdAt", server.createdAt),
+            )
+        }
+        return array.toString()
+    }
+
+    fun decode(raw: String?, cipher: CredentialCipher): List<Server> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    add(
+                        Server(
+                            id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                            name = obj.optString("name"),
+                            key = obj.optString("key"),
+                            hash = cipher.decrypt(obj.optString("hash")),
+                            endpoint = obj.optString("endpoint").ifBlank { DEFAULT_ENDPOINT },
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                        ),
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+}
+
+data class AppSettings(
+    val language: String = "system",
+    val theme: String = "system",
+    val palette: String = "monet",
+    val refreshSeconds: Int = 0,
+)

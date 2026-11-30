@@ -1,0 +1,36 @@
+package com.lm.ll.nerdcontrol.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Brand palette: deep green on graphite, a look that suits a server tool.
+val GreenPrimary = Color(0xFF2E7D5B)
+val GreenPrimaryDark = Color(0xFF7FD4A8)
+val GreenContainer = Color(0xFFB8F0D2)
+val GreenContainerDark = Color(0xFF1E5240)
+
+val AmberSecondary = Color(0xFF8A6A00)
+val AmberSecondaryDark = Color(0xFFE8C55C)
+
+val InkBlue = Color(0xFF3A5A8C)
+val InkBlueDark = Color(0xFF9FBFEA)
+
+val SurfaceLight = Color(0xFFF7FAF8)
+val SurfaceDark = Color(0xFF121614)
+val SurfaceVariantLight = Color(0xFFE3EBE6)
+val SurfaceVariantDark = Color(0xFF2A312D)
+
+// Neutral ink scale used for on-colors and outlines.
+val Ink900 = Color(0xFF0B0F0D)
+val Ink800 = Color(0xFF1B211D)
+val Ink600 = Color(0xFF4A544E)
+val Ink400 = Color(0xFF8A948E)
+val Ink300 = Color(0xFFB4BDB7)
+val Ink100 = Color(0xFFE6EBE8)
+val White = Color(0xFFFFFFFF)
+
+val ErrorRed = Color(0xFFB3261E)
+val ErrorRedDark = Color(0xFFF2B8B5)
+
+val StatusOnline = Color(0xFF2E9E6B)
+val StatusOffline = Color(0xFFB3543E)
+val StatusUnknown = Color(0xFF8B8B8B)
