@@ -72,7 +72,7 @@ jobs:
 
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest
@@ -123,7 +123,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/out/${{ steps.version.outputs.apk }}" | head -3
 
       - name: Upload APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: apk
           path: ${{ runner.temp }}/out/*.apk
