@@ -47,20 +47,36 @@ git push origin v1.0.0
 
 版本号从 tag 推导（`v1.2.3` → `versionName=1.2.3`、`versionCode=10203`），不需要手动改 `build.gradle.kts`。
 
-**签名**：仓库里没有私钥。想产出可正式升级安装的 APK，需要在仓库 Settings → Secrets 里加四项：
+**签名**：仓库里不放私钥，密钥只存在本地和 GitHub Secrets 里。已经配好了四项：
 
 | Secret | 内容 |
 | --- | --- |
 | `KEYSTORE_BASE64` | 签名的 keystore 文件，Base64 编码后的单行文本 |
 | `KEYSTORE_PASSWORD` | keystore 密码 |
-| `KEY_ALIAS` | key 别名 |
+| `KEY_ALIAS` | key 别名（当前为 `nerdcontrol`） |
 | `KEY_PASSWORD` | key 密码 |
 
-生成 Base64（PowerShell）：
+Fork 后要换成自己的：先生成密钥，再填 Secrets。
 
 ```powershell
+# 1. 生成密钥（PKCS12，10 年有效期）
+keytool -genkeypair -v -keystore release.jks -storetype PKCS12 -alias nerdcontrol `
+  -keyalg RSA -keysize 4096 -validity 10000 `
+  -storepass <你的密码> -keypass <你的密码> `
+  -dname "CN=NerdControl, O=你的名字, C=CN"
+
+# 2. 转 Base64，把输出粘进 KEYSTORE_BASE64
 [Convert]::ToBase64String([IO.File]::ReadAllBytes('release.jks'))
 ```
+
+然后在仓库 **Settings → Secrets and variables → Actions → New repository secret** 里逐条新建上面四项。命令行也行：
+
+```powershell
+gh secret set KEYSTORE_BASE64 --repo <owner>/<repo> < release.b64
+gh secret set KEYSTORE_PASSWORD --repo <owner>/<repo>
+```
+
+⚠️ **`release.jks` 和密码务必备份**：丢了就无法再发布可覆盖升级的版本。`.gitignore` 已排除 `*.jks` / `*.keystore` / `keystore.properties`。
 
 **这四项不加也能构建成功**，只是会用 debug 签名——自用侧载没问题，但不能用来升级已用正式密钥签名安装的版本。CI 日志里会出现一条 warning 提醒这件事。
 

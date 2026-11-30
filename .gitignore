@@ -14,3 +14,7 @@
 .cxx
 local.properties
 .tmp
+# 签名文件与口令绝不入库
+*.jks
+*.keystore
+keystore.properties
