@@ -32,7 +32,7 @@ release 构建（开启 R8）：
 .\gradlew.bat :app:assembleRelease
 ```
 
-产物 `app-release-unsigned.apk`，约 3.8 MB。
+产物 `app-release.apk`，约 3.9 MB。没配签名密钥时用 debug key 签名，能直接装机。
 
 ### 自动构建
 
