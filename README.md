@@ -13,8 +13,6 @@
 - **中/英双语 + 明暗主题**：即时切换，不需要重启 Activity。
 - **两套配色**：Material You（Monet，跟随壁纸/系统主题色取色）与固定品牌绿，可与明暗主题自由组合；选择会持久化。首次启动默认 Monet。
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
-- **捐助页**：支付宝 / 微信赞赏码两个渠道，点击收款码全屏放大；收款码图片按文件名约定加载，换图不需要改代码。
-- **关于页直达仓库**：设置 → 关于 → 源代码，一键用浏览器打开本仓库；地址写在 `res/values/strings.xml` 的 `repo_url`，Fork 后改这一行即可。
 - **凭据加密存储**：API hash 用 AndroidKeyStore（AES/GCM）加密后落盘。
 
 ## 构建
@@ -33,52 +31,6 @@ release 构建（开启 R8）：
 ```
 
 产物 `app-release.apk`，约 4.2 MB。没配签名密钥时用 debug key 签名，能直接装机。
-
-### 自动构建
-
-推送到 `main` 或提 PR 时，GitHub Actions 会跑单元测试并产出 release APK，可在 Actions 页面的 Artifacts 里下载。
-
-打 tag 会自动创建 Release 并附上 APK：
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-版本号从 tag 推导（`v1.2.3` → `versionName=1.2.3`、`versionCode=10203`），不需要手动改 `build.gradle.kts`。
-
-**签名**：仓库里不放私钥，密钥只存在本地和 GitHub Secrets 里。已经配好了四项：
-
-| Secret | 内容 |
-| --- | --- |
-| `KEYSTORE_BASE64` | 签名的 keystore 文件，Base64 编码后的单行文本 |
-| `KEYSTORE_PASSWORD` | keystore 密码 |
-| `KEY_ALIAS` | key 别名（当前为 `nerdcontrol`） |
-| `KEY_PASSWORD` | key 密码 |
-
-Fork 后要换成自己的：先生成密钥，再填 Secrets。
-
-```powershell
-# 1. 生成密钥（PKCS12，10 年有效期）
-keytool -genkeypair -v -keystore release.jks -storetype PKCS12 -alias nerdcontrol `
-  -keyalg RSA -keysize 4096 -validity 10000 `
-  -storepass <你的密码> -keypass <你的密码> `
-  -dname "CN=NerdControl, O=你的名字, C=CN"
-
-# 2. 转 Base64，把输出粘进 KEYSTORE_BASE64
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('release.jks'))
-```
-
-然后在仓库 **Settings → Secrets and variables → Actions → New repository secret** 里逐条新建上面四项。命令行也行：
-
-```powershell
-gh secret set KEYSTORE_BASE64 --repo <owner>/<repo> < release.b64
-gh secret set KEYSTORE_PASSWORD --repo <owner>/<repo>
-```
-
-⚠️ **`release.jks` 和密码务必备份**：丢了就无法再发布可覆盖升级的版本。`.gitignore` 已排除 `*.jks` / `*.keystore` / `keystore.properties`。
-
-**这四项不加也能构建成功**，只是会用 debug 签名——自用侧载没问题，但不能用来升级已用正式密钥签名安装的版本。CI 日志里会出现一条 warning 提醒这件事。
 
 ## 使用
 
