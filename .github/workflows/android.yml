@@ -34,7 +34,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - uses: android-actions/setup-android@v3
+      # setup-android provides sdkmanager on PATH and accepts the licenses. The
+      # runner image already has the SDK, so nothing is installed here.
+      - uses: android-actions/setup-android@v4
 
       # compileSdk 37 needs platforms;android-37.0, which the runner image does
       # not ship yet. Several build-tools candidates are installed because AGP
