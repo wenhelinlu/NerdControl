@@ -15,6 +15,23 @@
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
 - **凭据加密存储**：API hash 用 AndroidKeyStore（AES/GCM）加密后落盘。
 
+## 界面
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screens/list.png" width="240" alt="服务器列表"><br><sub>多机列表 · 状态与用量一览</sub></td>
+    <td align="center"><img src="docs/screens/detail.png" width="240" alt="服务器详情"><br><sub>详情 · 电源控制与资源用量</sub></td>
+    <td align="center"><img src="docs/screens/console.png" width="240" alt="API 调试台"><br><sub>原始 API 调试台</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screens/settings.png" width="240" alt="设置"><br><sub>设置 · 语言 / 主题 / 配色</sub></td>
+    <td align="center"><img src="docs/screens/donate.png" width="240" alt="捐助页"><br><sub>捐助页</sub></td>
+    <td></td>
+  </tr>
+</table>
+
+截图用的是演示数据，主机名和 IP 均为 RFC 5737 文档地址（`203.0.113.0/24`），不含任何真实服务器信息。
+
 ## 构建
 
 ```powershell

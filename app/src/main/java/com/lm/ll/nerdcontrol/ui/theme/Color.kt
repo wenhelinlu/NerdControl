@@ -10,6 +10,8 @@ val GreenContainerDark = Color(0xFF1E5240)
 
 val AmberSecondary = Color(0xFF8A6A00)
 val AmberSecondaryDark = Color(0xFFE8C55C)
+val AmberContainer = Color(0xFFF3E3B4)
+val AmberContainerDark = Color(0xFF4A3D12)
 
 val InkBlue = Color(0xFF3A5A8C)
 val InkBlueDark = Color(0xFF9FBFEA)
@@ -27,6 +29,21 @@ val Ink400 = Color(0xFF8A948E)
 val Ink300 = Color(0xFFB4BDB7)
 val Ink100 = Color(0xFFE6EBE8)
 val White = Color(0xFFFFFFFF)
+
+// Surface container scale. Material 3 fills Cards, chips and dialogs from these
+// slots; leaving them unset falls back to the baseline purple, which clashes
+// with the green palette.
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFF2F6F3)
+val SurfaceContainerLight = Color(0xFFECF2EE)
+val SurfaceContainerHighLight = Color(0xFFE6EDE8)
+val SurfaceContainerHighestLight = Color(0xFFE0E8E3)
+
+val SurfaceContainerLowestDark = Color(0xFF0C100E)
+val SurfaceContainerLowDark = Color(0xFF161B18)
+val SurfaceContainerDark = Color(0xFF1A201C)
+val SurfaceContainerHighDark = Color(0xFF1F2521)
+val SurfaceContainerHighestDark = Color(0xFF242B26)
 
 val ErrorRed = Color(0xFFB3261E)
 val ErrorRedDark = Color(0xFFF2B8B5)
