@@ -37,6 +37,8 @@ import com.lm.ll.nerdcontrol.ui.theme.NerdControlTheme
 import com.lm.ll.nerdcontrol.ui.theme.Palette
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 private object Routes {
     const val LIST = "list"
@@ -64,6 +66,8 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
     val loaded = loadedServers != null
     val settings by vm.settings.collectAsStateWithLifecycle()
     val states by vm.states.collectAsStateWithLifecycle()
+    val snapshots by vm.snapshots.collectAsStateWithLifecycle()
+    val osCatalog by vm.osCatalog.collectAsStateWithLifecycle()
     val toast by vm.toast.collectAsStateWithLifecycle()
 
     val systemDark = isSystemInDarkTheme()
@@ -123,6 +127,11 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                                 }
                                 nav.popBackStack()
                             },
+                            onTestConnection = { draft ->
+                                suspendCoroutine { cont ->
+                                    vm.testConnection(draft) { ok, message -> cont.resume(ok to message) }
+                                }
+                            },
                         )
                     }
 
@@ -141,6 +150,11 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                                     vm.showToast(strings.serverSaved)
                                 }
                                 nav.popBackStack()
+                            },
+                            onTestConnection = { draft ->
+                                suspendCoroutine { cont ->
+                                    vm.testConnection(draft) { ok, message -> cont.resume(ok to message) }
+                                }
                             },
                         )
                     }
@@ -163,6 +177,8 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                             ServerDetailScreen(
                                 server = server,
                                 state = states[server.id] ?: ServerUiState(),
+                                snapshots = snapshots[server.id].orEmpty(),
+                                osCatalog = osCatalog[server.id],
                                 onBack = { nav.popBackStack() },
                                 onEdit = { nav.navigate(Routes.edit(server.id)) },
                                 onRefresh = { vm.refresh(server.id) },
@@ -172,6 +188,17 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                                     vm.deleteServer(server.id)
                                     nav.popBackStack()
                                 },
+                                onLoadSnapshots = { vm.loadSnapshots(server.id) },
+                                onCreateSnapshot = { description, done ->
+                                    vm.createSnapshot(server.id, description, done)
+                                },
+                                onDeleteSnapshot = { vm.deleteSnapshot(server.id, it) },
+                                onRestoreSnapshot = { vm.restoreSnapshot(server.id, it) },
+                                onToggleSnapshotSticky = { vm.toggleSnapshotSticky(server.id, it) },
+                                onLoadOsCatalog = { vm.loadOsCatalog(server.id) },
+                                onReinstallOs = { vm.reinstallOs(server.id, it) },
+                                onResetRootPassword = { done -> vm.resetRootPassword(server.id, done) },
+                                onSetHostname = { host, done -> vm.setHostname(server.id, host, done) },
                             )
                         }
                     }

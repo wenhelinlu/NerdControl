@@ -2,6 +2,8 @@ package com.lm.ll.nerdcontrol.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +21,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +52,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lm.ll.nerdcontrol.data.api.OsCatalog
+import com.lm.ll.nerdcontrol.data.api.PowerAction
+import com.lm.ll.nerdcontrol.data.api.Snapshot
 import com.lm.ll.nerdcontrol.data.model.Server
-import com.lm.ll.nerdcontrol.data.model.VpsInfo
+import com.lm.ll.nerdcontrol.data.model.Vendor
+import com.lm.ll.nerdcontrol.data.model.formatBytes
 import com.lm.ll.nerdcontrol.ui.ServerUiState
 import com.lm.ll.nerdcontrol.ui.components.FieldRow
 import com.lm.ll.nerdcontrol.ui.components.ResourceBar
@@ -57,30 +67,56 @@ import com.lm.ll.nerdcontrol.ui.components.SectionCard
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
 import kotlinx.coroutines.launch
-
-private const val ACTION_BOOT = "boot"
-private const val ACTION_SHUTDOWN = "shutdown"
-private const val ACTION_REBOOT = "reboot"
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerDetailScreen(
     server: Server,
     state: ServerUiState,
+    snapshots: List<Snapshot>,
+    osCatalog: OsCatalog?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onRefresh: () -> Unit,
-    onPower: (String) -> Unit,
+    onPower: (PowerAction) -> Unit,
     onSetRdns: (String, String, (Boolean, String) -> Unit) -> Unit,
     onDelete: () -> Unit,
+    onLoadSnapshots: () -> Unit = {},
+    onCreateSnapshot: (String, () -> Unit) -> Unit = { _, _ -> },
+    onDeleteSnapshot: (String) -> Unit = {},
+    onRestoreSnapshot: (String) -> Unit = {},
+    onToggleSnapshotSticky: (String) -> Unit = {},
+    onLoadOsCatalog: () -> Unit = {},
+    onReinstallOs: (String) -> Unit = {},
+    onResetRootPassword: ((String?, String) -> Unit) -> Unit = {},
+    onSetHostname: (String, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
 ) {
     val strings = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var pendingPower by remember { mutableStateOf<String?>(null) }
+    var pendingPower by remember { mutableStateOf<PowerAction?>(null) }
     var showDelete by remember { mutableStateOf(false) }
     var showRaw by rememberSaveable { mutableStateOf(false) }
     var rdnsTarget by remember { mutableStateOf<String?>(null) }
+    var showHostnameDialog by remember { mutableStateOf(false) }
+    var showReinstall by remember { mutableStateOf(false) }
+    var newPassword by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
+
+    val info = state.info
+    val kiwi = server.vendor == Vendor.BandwagonHost
+
+    // Snapshot state is held by the view model, so the screen has to ask for it
+    // on first paint rather than fetching in composition.
+    LaunchedEffect(server.id, kiwi) {
+        if (kiwi) {
+            onLoadSnapshots()
+            onLoadOsCatalog()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -93,7 +129,7 @@ fun ServerDetailScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = state.info?.hostname.orEmpty(),
+                            text = info?.hostname.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -132,13 +168,35 @@ fun ServerDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                StatusPill(state.info?.online)
+                StatusPill(info?.online)
                 if (state.loading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onRefresh, enabled = !state.loading) {
                     Text(strings.refresh)
+                }
+            }
+
+            // A suspended VPS answers every power call with an error, so say why
+            // up front instead of letting the user hammer the buttons.
+            if (info?.suspended == true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = strings.suspended,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
 
@@ -161,31 +219,46 @@ fun ServerDetailScreen(
                     PowerButton(
                         label = strings.boot,
                         icon = Icons.Default.PowerSettingsNew,
-                        enabled = state.busyAction == null && state.info?.online != true,
-                        busy = state.busyAction == ACTION_BOOT,
-                        onClick = { pendingPower = ACTION_BOOT },
+                        enabled = state.busyAction == null && info?.online != true,
+                        busy = state.busyAction == PowerAction.Start.name,
+                        onClick = { pendingPower = PowerAction.Start },
                         modifier = Modifier.weight(1f),
                     )
                     PowerButton(
                         label = strings.reboot,
                         icon = Icons.Default.RestartAlt,
                         enabled = state.busyAction == null,
-                        busy = state.busyAction == ACTION_REBOOT,
-                        onClick = { pendingPower = ACTION_REBOOT },
+                        busy = state.busyAction == PowerAction.Restart.name,
+                        onClick = { pendingPower = PowerAction.Restart },
                         modifier = Modifier.weight(1f),
                     )
                     PowerButton(
                         label = strings.shutdown,
                         icon = Icons.Default.PowerSettingsNew,
-                        enabled = state.busyAction == null && state.info?.online != false,
-                        busy = state.busyAction == ACTION_SHUTDOWN,
-                        onClick = { pendingPower = ACTION_SHUTDOWN },
+                        enabled = state.busyAction == null && info?.online != false,
+                        busy = state.busyAction == PowerAction.Stop.name,
+                        onClick = { pendingPower = PowerAction.Stop },
                         modifier = Modifier.weight(1f),
                     )
                 }
+                // Only KiwiVM has a hard power-off. Showing it on the ctrl panel
+                // would promise an immediate stop it cannot deliver.
+                if (kiwi) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { pendingPower = PowerAction.Kill },
+                        enabled = state.busyAction == null && info?.online != false,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.busyAction == PowerAction.Kill.name) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(strings.kill, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
             }
 
-            val info = state.info
             SectionCard(title = strings.resources) {
                 ResourceBar(
                     label = strings.bandwidth,
@@ -209,15 +282,30 @@ fun ServerDetailScreen(
                         color = MaterialTheme.colorScheme.outline,
                     )
                 }
+                info?.bandwidthResetAt?.let { epoch ->
+                    FieldRow(label = strings.bandwidth, value = strings.trafficResets.format(formatDate(epoch)))
+                }
             }
 
             SectionCard(title = strings.systemInfo) {
                 FieldRow(label = strings.os, value = info?.os)
-                // The panel ignores every location flag it was probed with, so
-                // this row would read "not reported" forever on the public API;
-                // it stays for panels that do answer it.
+                // The ctrl panel ignores every location flag it was probed with,
+                // so this row would read "not reported" forever on the public
+                // API; it stays for panels that do answer it.
                 if (!info?.location.isNullOrBlank()) {
                     FieldRow(label = strings.location, value = info?.location)
+                }
+                if (!info?.node.isNullOrBlank()) {
+                    FieldRow(label = strings.node, value = info?.node)
+                }
+                if (!info?.plan.isNullOrBlank()) {
+                    FieldRow(label = strings.plan, value = info?.plan)
+                }
+                info?.sshPort?.let { port ->
+                    FieldRow(label = strings.sshPort, value = port.toString())
+                }
+                if (!info?.loadAverage.isNullOrBlank()) {
+                    FieldRow(label = strings.loadAverage, value = info?.loadAverage)
                 }
                 // Reverse DNS is answered only for plans that support it, so
                 // the row appears once the panel actually reports a value.
@@ -241,18 +329,65 @@ fun ServerDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (!state.rdnsUnavailable) {
+                            // KiwiVM states plainly whether it accepts ptr
+                            // changes; on the ctrl panel the flag is unknown
+                            // until an attempt fails.
+                            val canEdit = info.rdnsAvailable != false && !state.rdnsUnavailable
+                            if (canEdit) {
                                 TextButton(onClick = { rdnsTarget = ip }) { Text(strings.setRdns) }
                             }
                         }
                     }
                 }
-                if (state.rdnsUnavailable) {
+                info?.ipv6?.takeIf { it.isNotEmpty() }?.forEach { ip ->
                     Text(
-                        text = strings.rdnsUnavailable,
+                        text = ip,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (info?.rdnsAvailable == false || state.rdnsUnavailable) {
+                    Text(
+                        text = if (info?.rdnsAvailable == false) strings.rdnsNotAvailable else strings.rdnsUnavailable,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (kiwi) {
+                SnapshotsCard(
+                    snapshots = snapshots,
+                    onCreate = { description, done -> onCreateSnapshot(description, done) },
+                    onRestore = onRestoreSnapshot,
+                    onDelete = onDeleteSnapshot,
+                    onToggleSticky = onToggleSnapshotSticky,
+                    onReload = onLoadSnapshots,
+                )
+
+                SectionCard(title = strings.advanced) {
+                    TextButton(onClick = { showHostnameDialog = true }) { Text(strings.setHostname) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                    TextButton(onClick = {
+                        confirmReset = true
+                    }) { Text(strings.resetRootPassword) }
+                }
+
+                SectionCard(title = strings.dangerousZone) {
+                    Text(
+                        text = strings.reinstallWarning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showReinstall = true
+                            onLoadOsCatalog()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(strings.reinstall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
 
@@ -272,9 +407,10 @@ fun ServerDetailScreen(
 
     pendingPower?.let { action ->
         val label = when (action) {
-            ACTION_BOOT -> strings.boot
-            ACTION_REBOOT -> strings.reboot
-            else -> strings.shutdown
+            PowerAction.Start -> strings.boot
+            PowerAction.Restart -> strings.reboot
+            PowerAction.Stop -> strings.shutdown
+            PowerAction.Kill -> strings.kill
         }
         AlertDialog(
             onDismissRequest = { pendingPower = null },
@@ -293,9 +429,12 @@ fun ServerDetailScreen(
     }
 
     rdnsTarget?.let { ip ->
-        RdnsDialog(
-            ip = ip,
-            initial = state.info?.rdns.orEmpty(),
+        TextInputDialog(
+            title = strings.setRdns,
+            label = strings.rdns,
+            placeholder = strings.rdnsHint,
+            initial = info?.rdns.orEmpty(),
+            keyboardType = KeyboardType.Uri,
             onDismiss = { rdnsTarget = null },
             onConfirm = { host ->
                 rdnsTarget = null
@@ -311,6 +450,101 @@ fun ServerDetailScreen(
                         snackbar.showSnackbar(text)
                     }
                 }
+            },
+        )
+    }
+
+    if (showHostnameDialog) {
+        TextInputDialog(
+            title = strings.setHostname,
+            label = strings.hostname,
+            placeholder = strings.hostnameHint,
+            initial = info?.hostname.orEmpty(),
+            keyboardType = KeyboardType.Uri,
+            onDismiss = { showHostnameDialog = false },
+            onConfirm = { host ->
+                showHostnameDialog = false
+                onSetHostname(host) { ok, message ->
+                    scope.launch {
+                        snackbar.showSnackbar(if (ok) message else "${strings.testFailed.format(message)}")
+                    }
+                }
+            },
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(strings.resetRootPassword) },
+            text = { Text(strings.resetPasswordWarning) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    onResetRootPassword { password, error ->
+                        if (password != null) {
+                            newPassword = password
+                        } else {
+                            scope.launch { snackbar.showSnackbar(error) }
+                        }
+                    }
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    // The password is shown exactly once, in its own dialog, never in a toast:
+    // a snackbar is easy to miss and cannot be copied reliably.
+    newPassword?.let { password ->
+        AlertDialog(
+            onDismissRequest = { newPassword = null },
+            title = { Text(strings.newPassword) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(password, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = strings.resetPasswordWarning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { newPassword = null }) { Text(strings.close) }
+            },
+        )
+    }
+
+    if (showReinstall) {
+        AlertDialog(
+            onDismissRequest = { showReinstall = false },
+            title = { Text(strings.reinstall) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.reinstallWarning, color = MaterialTheme.colorScheme.error)
+                    osCatalog?.installed?.let {
+                        Text("${strings.installedOs}: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReinstall = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    // Kept outside the dialog above so the OS list stays scrollable and the
+    // destructive action keeps its own confirmation.
+    if (showReinstall && !osCatalog?.templates.isNullOrEmpty()) {
+        ReinstallPicker(
+            catalog = osCatalog!!,
+            onDismiss = { showReinstall = false },
+            onPick = { os ->
+                showReinstall = false
+                onReinstallOs(os)
             },
         )
     }
@@ -335,6 +569,225 @@ fun ServerDetailScreen(
     state.message?.let { message ->
         LaunchedSnackbar(message, snackbar)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReinstallPicker(
+    catalog: OsCatalog,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val strings = LocalStrings.current
+    var selected by rememberSaveable { mutableStateOf(catalog.installed.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.reinstall) },
+        text = {
+            Column {
+                Text(
+                    text = strings.reinstallWarning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(12.dp))
+                // 16 templates is too many for a Column inside an AlertDialog,
+                // so the list is capped and the chosen one is echoed below.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    catalog.templates.forEach { template ->
+                        FilterChip(
+                            selected = selected == template,
+                            onClick = { selected = template },
+                            label = {
+                                Text(
+                                    text = template,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onPick(selected) },
+                enabled = selected.isNotBlank() && selected != catalog.installed,
+            ) { Text(strings.confirm) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        },
+    )
+}
+
+@Composable
+private fun SnapshotsCard(
+    snapshots: List<Snapshot>,
+    onCreate: (String, () -> Unit) -> Unit,
+    onRestore: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onToggleSticky: (String) -> Unit,
+    onReload: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    var creating by remember { mutableStateOf(false) }
+    var description by rememberSaveable { mutableStateOf("") }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+
+    SectionCard(title = strings.snapshots) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (snapshots.isEmpty()) {
+                Text(
+                    text = strings.snapshotEmpty,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            TextButton(onClick = onReload) { Text(strings.refresh) }
+            TextButton(onClick = { creating = !creating }) { Text(strings.snapshotCreate) }
+        }
+
+        if (creating) {
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text(strings.snapshotDescription) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = {
+                    onCreate(description) {
+                        description = ""
+                        creating = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(strings.snapshotCreate) }
+        }
+
+        snapshots.forEach { snapshot ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                Text(
+                    text = snapshot.description.ifBlank { snapshot.fileName },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    // `size` is a string in the live payload; formatBytes gets a Long.
+                    text = buildString {
+                        append(formatBytes(snapshot.sizeBytes))
+                        snapshot.os?.let { append(" · ").append(it) }
+                        if (snapshot.sticky) {
+                            append(" · ").append(strings.snapshotStickyOn)
+                        } else if (snapshot.purgesInSeconds > 0) {
+                            append(" · ")
+                                .append(strings.snapshotPurgesIn.format(snapshot.purgesInSeconds / 86400))
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { pendingRestore = snapshot.fileName }) {
+                        Text(strings.snapshotRestore)
+                    }
+                    TextButton(onClick = { onToggleSticky(snapshot.fileName) }) {
+                        Text(if (snapshot.sticky) strings.snapshotStickyOn else strings.snapshotSticky)
+                    }
+                    TextButton(onClick = { pendingDelete = snapshot.fileName }) {
+                        Text(strings.snapshotDelete, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    pendingRestore?.let { fileName ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(strings.snapshotRestore) },
+            text = { Text(strings.restoreConfirm) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    onRestore(fileName)
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    pendingDelete?.let { fileName ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(strings.snapshotDelete) },
+            text = { Text(strings.deleteSnapshotConfirm) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    onDelete(fileName)
+                }) { Text(strings.delete, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(strings.cancel) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TextInputDialog(
+    title: String,
+    label: String,
+    placeholder: String,
+    initial: String,
+    keyboardType: KeyboardType,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val strings = LocalStrings.current
+    var value by rememberSaveable(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it.trim() },
+                label = { Text(label) },
+                placeholder = { Text(placeholder) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = keyboardType,
+                    imeAction = ImeAction.Done,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(value) },
+                enabled = value.isNotBlank(),
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        },
+    )
 }
 
 @Composable
@@ -363,50 +816,13 @@ private fun PowerButton(
     }
 }
 
-@Composable
-private fun RdnsDialog(
-    ip: String,
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    val strings = LocalStrings.current
-    var host by rememberSaveable(ip) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(strings.setRdns) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(ip, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it.trim() },
-                    label = { Text(strings.rdns) },
-                    placeholder = { Text(strings.rdnsHint) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done,
-                    ),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(host) },
-                enabled = host.isNotBlank(),
-            ) { Text(strings.save) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
-        },
-    )
-}
-
 /** Shows a snackbar once per distinct server message. */
 @Composable
 private fun LaunchedSnackbar(message: String, host: SnackbarHostState) {
-    androidx.compose.runtime.LaunchedEffect(message) {
+    LaunchedEffect(message) {
         host.showSnackbar(message)
     }
 }
+
+private fun formatDate(epochSeconds: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(epochSeconds * 1000L))

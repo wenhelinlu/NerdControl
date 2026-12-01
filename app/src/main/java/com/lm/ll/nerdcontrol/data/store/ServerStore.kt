@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lm.ll.nerdcontrol.data.model.DEFAULT_ENDPOINT
+import com.lm.ll.nerdcontrol.data.model.KIWIVM_ENDPOINT
 import com.lm.ll.nerdcontrol.data.model.Server
+import com.lm.ll.nerdcontrol.data.model.Vendor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -75,7 +77,7 @@ class ServerStore(
     }
 }
 
-/** JSON round-trip for the server list; the hash field is encrypted at rest. */
+/** JSON round-trip for the server list; the secret field is encrypted at rest. */
 object ServerCodec {
 
     fun encode(servers: List<Server>, cipher: CredentialCipher): String {
@@ -88,7 +90,9 @@ object ServerCodec {
                     .put("key", server.key)
                     .put("hash", cipher.encrypt(server.hash))
                     .put("endpoint", server.endpoint)
-                    .put("createdAt", server.createdAt),
+                    .put("createdAt", server.createdAt)
+                    .put("vendor", server.vendor.tag)
+                    .put("veid", server.veid),
             )
         }
         return array.toString()
@@ -101,14 +105,22 @@ object ServerCodec {
             buildList {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
+                    // Entries written before multi-vendor support have no
+                    // `vendor` key at all; `Vendor.fromTag` maps the blank value
+                    // to RackNerd so those rows keep working unchanged.
+                    val vendor = Vendor.fromTag(obj.optString("vendor"))
                     add(
                         Server(
                             id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                             name = obj.optString("name"),
                             key = obj.optString("key"),
                             hash = cipher.decrypt(obj.optString("hash")),
-                            endpoint = obj.optString("endpoint").ifBlank { DEFAULT_ENDPOINT },
+                            endpoint = obj.optString("endpoint").ifBlank {
+                                if (vendor == Vendor.BandwagonHost) KIWIVM_ENDPOINT else DEFAULT_ENDPOINT
+                            },
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            vendor = vendor,
+                            veid = obj.optString("veid"),
                         ),
                     )
                 }

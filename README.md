@@ -1,19 +1,43 @@
 # NerdControl
 
-非官方 Android 客户端，用来管理 RackNerd VPS（走 ctrl 面板的 client API）。
+非官方 Android 客户端，可同时管理 **RackNerd**（ctrl 面板 client API）和 **搬瓦工 BandwagonHost**（KiwiVM API）的 VPS。
 
 仓库：<https://github.com/wenhelinlu/NerdControl>
 
 ## 功能
 
-- **多 VPS 管理**：多台服务器并存，列表页一眼看到在线状态、IP、操作系统、流量/内存/磁盘占用。
-- **电源控制**：开机 / 重启 / 关机，带二次确认，操作后自动重新拉取状态。
+通用能力（两家都支持）：
+
+- **多 VPS 管理**：两个服务商的机器并存，列表页一眼看到在线状态、IP、操作系统、流量/内存/磁盘占用。
+- **电源控制**：开机 / 重启 / 关机，带二次确认，操作后轮询真实状态直到状态翻转。
 - **资源用量**：带宽、内存、磁盘的绝对量（按字节自动换算 GB/TB）与百分比进度条。
-- **原始 API 调试台**：任意 `action` + 任意附加参数，可选 `rdtype=json` / `GET`，原样展示 HTTP 状态码、Content-Type 和响应体。
+- **原始 API 调试台**：任意 `action` + 任意附加参数，原样展示 HTTP 状态码、Content-Type 和响应体。
 - **中/英双语 + 明暗主题**：即时切换，不需要重启 Activity。
 - **两套配色**：Material You（Monet，跟随壁纸/系统主题色取色）与固定品牌绿，可与明暗主题自由组合；选择会持久化。首次启动默认 Monet。
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
-- **凭据加密存储**：API hash 用 AndroidKeyStore（AES/GCM）加密后保存在本地。
+- **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地。
+- **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置。
+
+搬瓦工额外能力（KiwiVM 才有）：
+
+- **强制关机**：`kill`，比优雅关机更快断电。
+- **快照**：列表 / 创建 / 恢复 / 删除 / 标记长期保留，备注按 base64 存取。
+- **重装系统**：拉取官方 16 个模板后选择安装。
+- **重置 root 密码**：新密码只显示一次，不进日志、不进调试台。
+- **改主机名**、**查看节点 / 套餐 / SSH 端口 / 负载 / 流量重置日期**、**IPv6 地址**。
+
+## 两家 API 的能力差异
+
+| 能力 | RackNerd ctrl | 搬瓦工 KiwiVM |
+| --- | --- | --- |
+| 可用动作 | `info` `status` `boot` `reboot` `shutdown` | `start` `stop` `restart` `kill` + 全套运维调用 |
+| 机型位置 | 从不返回 | `node_alias`（`node_location` 在本套餐为空） |
+| 内存实时用量 | 有时返回 `总量,0,总量,0` 假零值 | `mem_available_kb` 可信 |
+| 反向解析 | 本套餐返回 `This action is unavailable.` | 可用（`rdns_api_available`） |
+| 快照 / 重装 / 密码 / 主机名 / IPv6 | 不支持 | 支持 |
+| 响应格式 | XML，`rdtype=json` 可切 JSON | 固定 JSON，`error: 0` 表示成功 |
+
+`info` 里 `statusmsg` 常常是空串、真实状态在 `vmstat`；ctrl 面板的用量数字是**缓存值**，短时间内重复请求逐字节相同。这些都已在解析层处理。
 
 ## 界面
 
@@ -46,11 +70,20 @@ release 构建（开启 R8）：
 
 ## 使用
 
+### 添加 RackNerd
+
 1. 打开 `https://ctrl.racknerd.com/control.php?vserverid=<你的ID>&tab=api`。
 2. 如果显示 "No API settings found"，点 **Generate** 生成 key 与 hash。
-3. App 里点右下角 **+**，填入 key、hash，给个易记的名字，保存。
+3. App 里点右下角 **+**，服务商选 **RackNerd**，填入 key、hash，保存。
 
-面板 API 不提供重装系统、VNC、防火墙、快照等操作——那些只能在网页面板里做。本 App 只覆盖 API 真正开放的能力。
+### 添加搬瓦工
+
+1. 登录 KiwiVM，进 **API** 页，抄下 VEID 与 API Key。
+2. App 里点 **+**，服务商选 **BandwagonHost (KiwiVM)**，只填 API Key 与 VEID 两项即可（端点固定，不需要填）。
+
+### 关于能力边界
+
+RackNerd 面板 API 不提供重装系统、VNC、防火墙、快照等操作；搬瓦工 KiwiVM 则全都提供。本 App 只做各家电 API 真正开放的能力，不会假装支持。
 
 ## 代码结构
 
@@ -58,14 +91,16 @@ release 构建（开启 R8）：
 app/src/main/java/com/lm/ll/nerdcontrol/
 ├── MainActivity.kt
 ├── data/
-│   ├── api/CtrlApiClient.kt      # OkHttp 调用 + ApiResult 封装
+│   ├── api/CtrlApiClient.kt      # RackNerd ctrl：OkHttp 调用 + ApiResult 封装
 │   ├── api/ApiParser.kt          # XML/JSON 双格式解析（SAX + org.json）
-│   ├── model/Server.kt           # 服务器条目 + 端点常量
+│   ├── api/KiwiVmClient.kt       # 搬瓦工 KiwiVM：快照/重装/密码/主机名
+│   ├── api/VpsProvider.kt        # 服务商抽象 + PowerAction 映射
+│   ├── model/Server.kt           # 服务器条目 + Vendor 枚举 + 端点常量
 │   ├── model/VpsInfo.kt          # ResourceStat 解析与 formatBytes
 │   └── store/                    # DataStore 持久化 + Keystore 加密
 └── ui/
     ├── App.kt                    # NavHost + 主题/语言注入
-    ├── MainViewModel.kt          # 状态、轮询、电源与 rDNS 动作
+    ├── MainViewModel.kt          # 状态、轮询、电源与各服务商动作
     ├── i18n/Strings.kt           # 中英文案表
     ├── theme/Theme.kt            # Monet / 品牌绿 + 明暗，StatusColors
     ├── components/Widgets.kt     # StatusPill / ResourceBar / UsageBar
@@ -84,7 +119,8 @@ ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位�
 - `minSdk 31`（Android 12），`targetSdk 37`。
 - 生产环境只允许 HTTPS；`res/xml/network_security_config.xml` 仅对 `10.0.2.2` / `127.0.0.1` / `localhost` 放行明文，方便本地 mock 联调。
 - 收款码图片是运行时按名字查找的（`Resources.getIdentifier`），R8 看不到引用会把它当无用资源删掉，所以 `res/raw/keep.xml` 里用 `tools:keep` 保留了这两个文件名。**新增同类"按名字加载"的资源时要一起加进去**，否则 release 包会静默丢图（debug 包正常，只有 release 才暴露）。
-- 本项目与 RackNerd 无隶属关系。
+- KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板里会截断到 120 字符显示，避免刷屏。
+- 本项目与 RackNerd、BandwagonHost 均无隶属关系。
 
 ## 构建环境
 

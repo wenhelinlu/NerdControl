@@ -86,6 +86,27 @@ data class VpsInfo(
     val statusMessage: String?,
     val fields: Map<String, String>,
     val updatedAt: Long,
+    /** Node/rack identifier, e.g. BandwagonHost's `v2812`. Never a friendly city name. */
+    val node: String? = null,
+    /** Non-standard SSH port reported by KiwiVM. */
+    val sshPort: Int? = null,
+    /** `true` when the provider has suspended this VPS for abuse or non-payment. */
+    val suspended: Boolean? = null,
+    /** KiwiVM's `rdns_api_available`. `null` when the API does not say. */
+    val rdnsAvailable: Boolean? = null,
+    /**
+     * Epoch seconds when the monthly traffic counter resets.
+     *
+     * KiwiVM reports this as `data_next_reset`; the ctrl panel has no equivalent,
+     * which is why traffic there is only ever a running total.
+     */
+    val bandwidthResetAt: Long? = null,
+    /** Raw KiwiVM `load_average` string such as `0.00 0.01 0.00 1/155 85219`. */
+    val loadAverage: String? = null,
+    /** Plan code, e.g. `kvmv2-10g` (KiwiVM) or the ctrl `template` id. */
+    val plan: String? = null,
+    /** Extra IPs the provider reports separately from [ips] (KiwiVM IPv6). */
+    val ipv6: List<String> = emptyList(),
 )
 
 /**

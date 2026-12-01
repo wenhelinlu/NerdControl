@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lm.ll.nerdcontrol.data.model.Server
+import com.lm.ll.nerdcontrol.data.model.Vendor
 import com.lm.ll.nerdcontrol.ui.ServerUiState
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
 import com.lm.ll.nerdcontrol.ui.components.UsageBar
@@ -144,6 +145,16 @@ private fun ServerCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            // Which API this server belongs to. Without it a mixed list is
+            // ambiguous, because the two panels report different fields.
+            if (server.vendor == Vendor.BandwagonHost) {
+                Text(
+                    text = strings.vendorBandwagon,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
             if (state.loading || state.busyAction != null) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),

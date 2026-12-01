@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,23 +46,37 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lm.ll.nerdcontrol.data.api.ApiResult
 import com.lm.ll.nerdcontrol.data.api.CtrlApiClient
+import com.lm.ll.nerdcontrol.data.api.KiwiVmClient
 import com.lm.ll.nerdcontrol.data.model.Server
+import com.lm.ll.nerdcontrol.data.model.Vendor
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
 import kotlinx.coroutines.launch
 
 /**
- * Only the actions the live panel actually accepts. Anything else — `vnc`,
+ * Only the actions the live ctrl panel actually accepts. Anything else — `vnc`,
  * `hostname`, `reinstall`, `firewall` … — is answered with "Invalid action",
- * so offering them as presets would just waste a round trip. The action field
- * stays free-form for probing.
+ * so offering them as presets would just waste a round trip.
  */
-private val PRESET_ACTIONS = listOf(
+private val CTRL_PRESETS = listOf(
     "info",
     "status",
     "boot",
     "reboot",
     "shutdown",
     "rdns",
+)
+
+/** The KiwiVM calls worth one tap; the rest of the set stays free-form. */
+private val KIWI_PRESETS = listOf(
+    "getServiceInfo",
+    "getLiveServiceInfo",
+    "getRateLimitStatus",
+    "start",
+    "stop",
+    "restart",
+    "kill",
+    "snapshot/list",
+    "getAvailableOS",
 )
 
 /**
@@ -77,7 +92,10 @@ fun ConsoleScreen(
     val strings = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val api = remember { CtrlApiClient() }
+    // One client per vendor: KiwiVM takes a path segment, the ctrl panel a
+    // form action, so the two cannot share a request builder.
+    val ctrl = remember { CtrlApiClient() }
+    val kiwi = remember { KiwiVmClient() }
 
     var serverIndex by rememberSaveable { mutableStateOf(0) }
     var action by rememberSaveable { mutableStateOf("info") }
@@ -89,6 +107,16 @@ fun ConsoleScreen(
     var summary by remember { mutableStateOf<String?>(null) }
 
     val server = servers.getOrNull(serverIndex)
+    val kiwiTarget = server?.vendor == Vendor.BandwagonHost
+
+    // Switching provider changes the whole action vocabulary, so reset the
+    // pre-filled request rather than sending a ctrl action to KiwiVM.
+    LaunchedEffect(server?.id) {
+        if (server != null) {
+            action = if (kiwiTarget) "getLiveServiceInfo" else "info"
+            params = if (kiwiTarget) "" else "bw=true&ipaddr=true"
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -165,7 +193,7 @@ fun ConsoleScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PRESET_ACTIONS.forEach { preset ->
+                (if (kiwiTarget) KIWI_PRESETS else CTRL_PRESETS).forEach { preset ->
                     FilterChip(
                         selected = action == preset,
                         onClick = { action = preset },
@@ -187,17 +215,21 @@ fun ConsoleScreen(
                 ),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = preferJson,
-                    onClick = { preferJson = !preferJson },
-                    label = { Text("rdtype=json") },
-                )
-                FilterChip(
-                    selected = useGet,
-                    onClick = { useGet = !useGet },
-                    label = { Text("GET") },
-                )
+            // KiwiVM always answers JSON over GET, so these two switches only
+            // describe a ctrl-panel request.
+            if (!kiwiTarget) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = preferJson,
+                        onClick = { preferJson = !preferJson },
+                        label = { Text("rdtype=json") },
+                    )
+                    FilterChip(
+                        selected = useGet,
+                        onClick = { useGet = !useGet },
+                        label = { Text("GET") },
+                    )
+                }
             }
 
             Row(
@@ -212,8 +244,15 @@ fun ConsoleScreen(
                         output = null
                         scope.launch {
                             val parsed = parseParams(params)
-                            when (
-                                val result = api.execute(
+                            val result = if (kiwiTarget) {
+                                kiwi.execute(
+                                    veid = target.veid,
+                                    apiKey = target.key,
+                                    call = action,
+                                    params = parsed,
+                                )
+                            } else {
+                                ctrl.execute(
                                     endpoint = target.endpoint,
                                     key = target.key,
                                     hash = target.hash,
@@ -222,7 +261,8 @@ fun ConsoleScreen(
                                     preferJson = preferJson,
                                     useGet = useGet,
                                 )
-                            ) {
+                            }
+                            when (result) {
                                 is ApiResult.Ok -> {
                                     val body = result.value.body
                                     output = formatOutput(result.value.code, result.value.contentType, body)
@@ -302,8 +342,26 @@ private fun formatOutput(code: Int, contentType: String?, body: String): String 
         append(it)
     }
     append("\n\n")
-    append(pretty(body))
+    append(truncateLongLines(pretty(body)))
 }
+
+/**
+ * KiwiVM's `getLiveServiceInfo` ships a whole PNG screenshot as
+ * `screendump_png_base64` — 17 K characters of base64 on one line. Printing it
+ * verbatim froze the console's horizontally-scrolling text, so every over-long
+ * line is clipped and its true length reported instead.
+ */
+private const val MAX_LINE_CHARS = 160
+
+private fun truncateLongLines(text: String): String = text
+    .lineSequence()
+    .joinToString("\n") { line ->
+        if (line.length <= MAX_LINE_CHARS) {
+            line
+        } else {
+            "${line.take(MAX_LINE_CHARS)}… (${line.length} chars)"
+        }
+    }
 
 /** Pretty-prints JSON when possible; XML is left alone. */
 private fun pretty(body: String): String {
@@ -321,7 +379,11 @@ private fun pretty(body: String): String {
 }
 
 private fun summarize(body: String): String? = when (val parsed = com.lm.ll.nerdcontrol.data.api.ApiParser.parse(body)) {
-    is com.lm.ll.nerdcontrol.data.api.ApiParser.Parsed.Success -> parsed.fields.entries.joinToString("  ") { "${it.key}=${it.value}" }
+    is com.lm.ll.nerdcontrol.data.api.ApiParser.Parsed.Success -> parsed.fields.entries.joinToString("  ") {
+        val value = if (it.value.length <= 60) it.value else "${it.value.take(60)}…"
+        "${it.key}=$value"
+    }
+
     is com.lm.ll.nerdcontrol.data.api.ApiParser.Parsed.Failure -> parsed.message
 }
 

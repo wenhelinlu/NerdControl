@@ -4,8 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lm.ll.nerdcontrol.data.api.ApiResult
-import com.lm.ll.nerdcontrol.data.api.CtrlApiClient
+import com.lm.ll.nerdcontrol.data.api.OsCatalog
+import com.lm.ll.nerdcontrol.data.api.PowerAction
+import com.lm.ll.nerdcontrol.data.api.Snapshot
+import com.lm.ll.nerdcontrol.data.api.Vendors
 import com.lm.ll.nerdcontrol.data.model.Server
+import com.lm.ll.nerdcontrol.data.model.Vendor
 import com.lm.ll.nerdcontrol.data.model.VpsInfo
 import com.lm.ll.nerdcontrol.data.store.AppSettings
 import com.lm.ll.nerdcontrol.data.store.ServerStore
@@ -16,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -36,7 +42,7 @@ data class ServerUiState(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = ServerStore(app)
-    private val api = CtrlApiClient()
+    private val vendors = Vendors()
 
     val servers: StateFlow<List<Server>> = store.servers
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -50,21 +56,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast = _toast.asStateFlow()
 
+    /** KiwiVM-only extras, held apart from [ServerUiState] so a refresh never clears them. */
+    private val _snapshots = MutableStateFlow<Map<String, List<Snapshot>>>(emptyMap())
+    val snapshots = _snapshots.asStateFlow()
+
+    private val _osCatalog = MutableStateFlow<Map<String, OsCatalog>>(emptyMap())
+    val osCatalog = _osCatalog.asStateFlow()
+
     private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
-            settings.collect { config ->
-                refreshJob?.cancel()
-                if (config.refreshSeconds > 0) {
-                    refreshJob = viewModelScope.launch {
-                        while (isActive) {
-                            delay(config.refreshSeconds * 1000L)
-                            servers.value.forEach { refresh(it.id) }
+            // Only the interval matters here. Collecting the whole AppSettings
+            // restarted the timer on every unrelated change (theme, language…),
+            // which meant a 30 s cycle could be kept alive forever by fiddling
+            // with the settings screen.
+            settings
+                .map { it.refreshSeconds }
+                .distinctUntilChanged()
+                .collect { seconds ->
+                    refreshJob?.cancel()
+                    if (seconds > 0) {
+                        refreshJob = viewModelScope.launch {
+                            while (isActive) {
+                                delay(seconds * 1000L)
+                                servers.value.forEach { refresh(it.id) }
+                            }
                         }
                     }
                 }
-            }
         }
     }
 
@@ -80,7 +100,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (current.loading || current.busyAction != null) return
         update(id) { it.copy(loading = true, error = null, invalidCredentials = false) }
         viewModelScope.launch {
-            when (val result = api.info(server)) {
+            when (val result = vendors.forServer(server).info(server)) {
                 is ApiResult.Ok -> update(id) {
                     it.copy(info = result.value, loading = false, error = null, invalidCredentials = false)
                 }
@@ -97,21 +117,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun power(id: String, action: String) {
+    fun power(id: String, action: PowerAction) {
         val server = servers.value.firstOrNull { it.id == id } ?: return
         val current = stateFor(id)
         if (current.busyAction != null) return
-        update(id) { it.copy(busyAction = action, error = null) }
+        update(id) { it.copy(busyAction = action.name, error = null) }
         viewModelScope.launch {
-            when (val result = api.power(server.endpoint, server.key, server.hash, action)) {
+            val provider = vendors.forServer(server)
+            when (val result = provider.power(server, action)) {
                 is ApiResult.Ok -> {
                     update(id) { it.copy(busyAction = null, message = result.value) }
-                    // The panel needs a moment before status reflects the new state.
-                    delay(1500)
-                    val server = servers.value.firstOrNull { it.id == id } ?: return@launch
-                    when (val info = api.info(server)) {
-                        is ApiResult.Ok -> update(id) { it.copy(info = info.value, loading = false) }
-                        is ApiResult.Err -> update(id) { it.copy(error = info.message) }
+                    // Both panels take a moment before the new state is visible.
+                    // Poll instead of guessing: the old fixed 1.5 s delay was a
+                    // coin flip on a slow reboot.
+                    var settled = false
+                    repeat(6) {
+                        if (!settled) {
+                            delay(1000)
+                            val latest = servers.value.firstOrNull { it.id == id } ?: return@repeat
+                            when (val info = provider.info(latest)) {
+                                is ApiResult.Ok -> {
+                                    update(id) { it.copy(info = info.value, loading = false) }
+                                    settled = info.value.online == expectedOnline(action)
+                                }
+
+                                is ApiResult.Err -> update(id) { it.copy(error = info.message) }
+                            }
+                        }
+                    }
+                    if (!settled) {
+                        // The action was accepted but the state never flipped;
+                        // fetch once more so the UI is not left mid-transition.
+                        val latest = servers.value.firstOrNull { it.id == id } ?: return@launch
+                        when (val info = provider.info(latest)) {
+                            is ApiResult.Ok -> update(id) { it.copy(info = info.value, loading = false) }
+                            is ApiResult.Err -> update(id) { it.copy(error = info.message) }
+                        }
                     }
                 }
 
@@ -122,13 +163,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The state a power action is expected to reach, so polling can stop early. */
+    private fun expectedOnline(action: PowerAction): Boolean? = when (action) {
+        PowerAction.Start -> true
+        PowerAction.Stop, PowerAction.Kill -> false
+        // A reboot returns to running, so it cannot be detected by state alone.
+        PowerAction.Restart -> null
+    }
+
     fun setRdns(id: String, ip: String, rdns: String, onDone: (Boolean, String) -> Unit) {
         val server = servers.value.firstOrNull { it.id == id } ?: return
         val current = stateFor(id)
         if (current.busyAction != null) return
         update(id) { it.copy(busyAction = "rdns", error = null) }
         viewModelScope.launch {
-            when (val result = api.setRdns(server.endpoint, server.key, server.hash, ip, rdns)) {
+            val provider = vendors.forServer(server)
+            when (val result = provider.setRdns(server, ip, rdns)) {
                 is ApiResult.Ok -> {
                     update(id) { it.copy(busyAction = null, message = result.value) }
                     onDone(true, result.value)
@@ -149,6 +199,150 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     onDone(false, result.message)
                 }
+            }
+        }
+    }
+
+    // === KiwiVM-only extras =================================================
+    // These are no-ops for RackNerd servers; the UI never offers them there.
+
+    fun loadSnapshots(id: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().snapshots(server)) {
+                is ApiResult.Ok -> _snapshots.update { it + (id to result.value) }
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun createSnapshot(id: String, description: String, onDone: () -> Unit = {}) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().createSnapshot(server, description)) {
+                is ApiResult.Ok -> {
+                    showToast(result.value)
+                    // Snapshot creation runs in the background on the node, so an
+                    // immediate re-list may still miss it; the UI exposes a manual
+                    // refresh for that reason.
+                    delay(2000)
+                    loadSnapshots(id)
+                    onDone()
+                }
+
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun deleteSnapshot(id: String, fileName: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().deleteSnapshot(server, fileName)) {
+                is ApiResult.Ok -> {
+                    showToast(result.value)
+                    loadSnapshots(id)
+                }
+
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun restoreSnapshot(id: String, fileName: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().restoreSnapshot(server, fileName)) {
+                is ApiResult.Ok -> showToast(result.value)
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun toggleSnapshotSticky(id: String, fileName: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().toggleSnapshotSticky(server, fileName)) {
+                is ApiResult.Ok -> {
+                    showToast(result.value)
+                    loadSnapshots(id)
+                }
+
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun loadOsCatalog(id: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().availableOs(server)) {
+                is ApiResult.Ok -> _osCatalog.update { it + (id to result.value) }
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    fun reinstallOs(id: String, os: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().reinstallOs(server, os)) {
+                is ApiResult.Ok -> showToast(result.value)
+                is ApiResult.Err -> showToast(result.message)
+            }
+        }
+    }
+
+    /**
+     * Returns the new password through [onResult] only.
+     *
+     * It is deliberately NOT put in [toast] or the state map: a root password in
+     * a snackbar is a shoulder-surfing risk, and it would also be captured by the
+     * raw API console.
+     */
+    fun resetRootPassword(id: String, onResult: (String?, String) -> Unit) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().resetRootPassword(server)) {
+                is ApiResult.Ok -> onResult(result.value, "")
+                is ApiResult.Err -> onResult(null, result.message)
+            }
+        }
+    }
+
+    fun setHostname(id: String, hostname: String, onDone: (Boolean, String) -> Unit) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().setHostname(server, hostname)) {
+                is ApiResult.Ok -> {
+                    onDone(true, result.value)
+                    refresh(id)
+                }
+
+                is ApiResult.Err -> onDone(false, result.message)
+            }
+        }
+    }
+
+    /** Cheap probe used by the edit screen's "Test connection" button. */
+    fun testConnection(server: Server, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            when (val result = vendors.forServer(server).info(server)) {
+                is ApiResult.Ok -> onResult(
+                    true,
+                    result.value.hostname ?: result.value.ips.firstOrNull() ?: "OK",
+                )
+
+                is ApiResult.Err -> onResult(false, result.message)
             }
         }
     }
