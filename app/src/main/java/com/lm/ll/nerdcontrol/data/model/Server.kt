@@ -48,7 +48,22 @@ data class Server(
     val veid: String = "",
 ) {
     val displayName: String
-        get() = name.ifBlank { key.take(8).ifBlank { "VPS" } }
+        get() = name.ifBlank {
+            when (vendor) {
+                // The KiwiVM key is the secret, so falling back to its prefix
+                // would print part of a credential; the VEID identifies the VPS
+                // just as well and is not sensitive.
+                Vendor.BandwagonHost -> veid.ifBlank { "VPS" }
+                Vendor.RackNerd -> key.take(8).ifBlank { "VPS" }
+            }
+        }
+
+    /** Non-secret text shown under the name when no live info has arrived yet. */
+    val subtitle: String
+        get() = when (vendor) {
+            Vendor.BandwagonHost -> if (veid.isBlank()) "" else "VEID $veid"
+            Vendor.RackNerd -> key.take(12) + if (key.length > 12) "…" else ""
+        }
 
     /** Secret the app must never print: hash for RackNerd, key for KiwiVM. */
     val secret: String

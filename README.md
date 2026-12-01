@@ -15,7 +15,7 @@
 - **中/英双语 + 明暗主题**：即时切换，不需要重启 Activity。
 - **两套配色**：Material You（Monet，跟随壁纸/系统主题色取色）与固定品牌绿，可与明暗主题自由组合；选择会持久化。首次启动默认 Monet。
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
-- **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地。
+- **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地，并排除在云备份之外。
 - **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置。
 
 搬瓦工额外能力（KiwiVM 才有）：
@@ -112,6 +112,7 @@ app/src/main/java/com/lm/ll/nerdcontrol/
 ```
 ApiParserTest      10 项   XML/JSON 成功与失败、重复标签、空响应、畸形 XML
 ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位换算、纯百分比、缺省百分比
+ServerCodecTest     7 项   两家密钥分别落在哪个字段、旧数据默认服务商、VEID 兜底显示名
 ```
 
 ## 说明
@@ -119,7 +120,8 @@ ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位�
 - `minSdk 31`（Android 12），`targetSdk 37`。
 - 生产环境只允许 HTTPS；`res/xml/network_security_config.xml` 仅对 `10.0.2.2` / `127.0.0.1` / `localhost` 放行明文，方便本地 mock 联调。
 - 收款码图片是运行时按名字查找的（`Resources.getIdentifier`），R8 看不到引用会把它当无用资源删掉，所以 `res/raw/keep.xml` 里用 `tools:keep` 保留了这两个文件名。**新增同类"按名字加载"的资源时要一起加进去**，否则 release 包会静默丢图（debug 包正常，只有 release 才暴露）。
-- KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板里会截断到 120 字符显示，避免刷屏。
+- 凭据不参与云备份：`res/xml/data_extraction_rules.xml` 与 `backup_rules.xml` 都排除了 DataStore 文件。加密密钥在 AndroidKeyStore 里，不会跟着备份走，恢复到新机只会得到一串解不开的 `enc:v1:…`，所以干脆不备份。
+- KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板和调试台都会把超长行截断到 120 / 160 字符，避免刷屏。
 - 本项目与 RackNerd、BandwagonHost 均无隶属关系。
 
 ## 构建环境

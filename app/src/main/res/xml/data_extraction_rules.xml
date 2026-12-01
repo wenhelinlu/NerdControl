@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   Backing this file up to Google Drive would ship the API credentials off the
+   device, and they would be useless there anyway: the hash is encrypted with an
+   AndroidKeyStore key that never leaves the phone, so a restored copy would
+   decrypt to nothing but `enc:v1:…` garbage. The KiwiVM api_key sits in the same
+   DataStore blob. Excluding the whole file keeps the credentials local and
+   avoids a broken-looking server list after a device restore.
+
+   Settings live in the same DataStore, so they are excluded too; they are cheap
+   to re-pick and not worth a separate file.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="datastore/nerd_control.preferences_pb" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="datastore/nerd_control.preferences_pb" />
     </device-transfer>
-    -->
 </data-extraction-rules>

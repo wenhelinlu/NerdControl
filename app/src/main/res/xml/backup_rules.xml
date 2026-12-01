@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+   Kept for API 30 and below, which read this file instead of
+   data_extraction_rules.xml. Same reasoning: the DataStore blob holds the API
+   credentials and a keystore-encrypted hash that cannot survive a restore on a
+   different device, so it stays off Google Drive.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="file" path="datastore/nerd_control.preferences_pb" />
 </full-backup-content>

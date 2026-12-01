@@ -172,7 +172,9 @@ private fun ServerCard(
                 // The panel never reports a location; the OS string is the
                 // useful substitute and it is always populated.
                 info?.os?.let { add(it) }
-                if (isEmpty()) add(server.key.take(12) + if (server.key.length > 12) "…" else "")
+                // Never echo the KiwiVM key here: it is the credential itself.
+                // `Server.subtitle` picks a non-secret identifier per vendor.
+                if (isEmpty()) add(server.subtitle)
             }.joinToString("  ·  "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

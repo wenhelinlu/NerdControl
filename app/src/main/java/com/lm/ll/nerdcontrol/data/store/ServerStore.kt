@@ -83,11 +83,16 @@ object ServerCodec {
     fun encode(servers: List<Server>, cipher: CredentialCipher): String {
         val array = JSONArray()
         servers.forEach { server ->
+            // Whichever field holds the secret gets encrypted: RackNerd keeps it
+            // in `hash` and still needs `key` in the clear for the request, while
+            // KiwiVM's `api_key` *is* the key, so that one must be encrypted and
+            // `hash` stays blank.
+            val keyIsSecret = server.vendor == Vendor.BandwagonHost
             array.put(
                 JSONObject()
                     .put("id", server.id)
                     .put("name", server.name)
-                    .put("key", server.key)
+                    .put("key", if (keyIsSecret) cipher.encrypt(server.key) else server.key)
                     .put("hash", cipher.encrypt(server.hash))
                     .put("endpoint", server.endpoint)
                     .put("createdAt", server.createdAt)
@@ -109,11 +114,12 @@ object ServerCodec {
                     // `vendor` key at all; `Vendor.fromTag` maps the blank value
                     // to RackNerd so those rows keep working unchanged.
                     val vendor = Vendor.fromTag(obj.optString("vendor"))
+                    val storedKey = obj.optString("key")
                     add(
                         Server(
                             id = obj.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                             name = obj.optString("name"),
-                            key = obj.optString("key"),
+                            key = if (vendor == Vendor.BandwagonHost) cipher.decrypt(storedKey) else storedKey,
                             hash = cipher.decrypt(obj.optString("hash")),
                             endpoint = obj.optString("endpoint").ifBlank {
                                 if (vendor == Vendor.BandwagonHost) KIWIVM_ENDPOINT else DEFAULT_ENDPOINT
