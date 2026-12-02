@@ -173,11 +173,19 @@ fun FieldRow(
     }
 }
 
-/** Section wrapper with a title. */
+/**
+ * Section wrapper with a title.
+ *
+ * [icon] is optional but every section on the detail screen passes one: the
+ * titles alone were hard to tell apart from the rows underneath them, and a
+ * tinted glyph in front reads as a heading at a glance.
+ */
 @Composable
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    tint: Color = MaterialTheme.colorScheme.primary,
     content: @Composable () -> Unit,
 ) {
     Column(
@@ -188,12 +196,33 @@ fun SectionCard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            icon?.let {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = it,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         content()
     }
 }

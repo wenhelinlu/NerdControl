@@ -75,6 +75,8 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
     val osCatalog by vm.osCatalog.collectAsStateWithLifecycle()
     val latency by vm.latency.collectAsStateWithLifecycle()
     val latencyBusy by vm.latencyBusy.collectAsStateWithLifecycle()
+    val migration by vm.migration.collectAsStateWithLifecycle()
+    val migrationBusy by vm.migrationBusy.collectAsStateWithLifecycle()
     val toast by vm.toast.collectAsStateWithLifecycle()
 
     val systemDark = isSystemInDarkTheme()
@@ -125,6 +127,20 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                         serversRef.value.forEach { vm.refreshServer(it) }
                     }
                 }
+            }
+
+            // Refresh once when the app comes to the foreground with a stored
+            // list. Without this the list keeps whatever the previous session
+            // left in memory — nothing, after a process death — so every card
+            // read "Unknown" until the user hit refresh by hand.
+            //
+            // Keyed on `loaded` so it waits for DataStore, and on the server id
+            // set rather than the list contents: a refresh replaces the state
+            // map and would otherwise re-trigger itself.
+            val serverIds = servers.map { it.id }
+            LaunchedEffect(loaded, serverIds) {
+                if (!loaded) return@LaunchedEffect
+                serversRef.value.forEach { vm.refreshServer(it) }
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -240,6 +256,10 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                                 latency = latency[server.id],
                                 latencyBusy = latencyBusy.contains(server.id),
                                 onMeasureLatency = { port -> vm.measureLatency(server.id, port) },
+                                migration = migration[server.id],
+                                migrationBusy = migrationBusy.contains(server.id),
+                                onLoadMigration = { vm.loadMigrationOptions(server.id) },
+                                onMigrate = { location -> vm.migrate(server.id, location) { _, _ -> } },
                             )
                         }
                     }

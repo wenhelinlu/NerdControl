@@ -61,6 +61,26 @@ data class OsCatalog(
 )
 
 /**
+ * One datacentre a VPS can be moved to, from `migrate/getLocations`.
+ *
+ * [multiplier] scales the monthly traffic allowance: a 550 GB plan moved to a
+ * location with a multiplier of 0.5 gets 275 GB, so it has to be shown before
+ * the user commits — the panel applies it silently.
+ */
+data class MigrationTarget(
+    val id: String,
+    val description: String,
+    val multiplier: Double,
+    val isCurrent: Boolean,
+)
+
+/** Where a VPS can move, and where it is now. */
+data class MigrationOptions(
+    val currentLocation: String,
+    val targets: List<MigrationTarget>,
+)
+
+/**
  * Client for BandwagonHost's KiwiVM API.
  *
  * Notes that shaped this implementation, all verified against the live API:
@@ -295,8 +315,57 @@ class KiwiVmClient(
         )
     }
 
-    /** `getRateLimitStatus` — useful to show how much API budget is left. */
-    suspend fun rateLimit(server: Server): ApiResult<Pair<Int, Int>> =
+    /**
+     * `migrate/getLocations` — the datacentres this VPS is allowed to move to.
+     *
+     * `currentLocation` comes back EMPTY on some plans even though the list
+     * itself is populated, so the UI treats a blank current location as "not
+     * stated" rather than as an error. `descriptions` is a plain map, and
+     * `dataTransferMultipliers` may omit entries; both are defaulted.
+     */
+    suspend fun migrationOptions(server: Server): ApiResult<MigrationOptions> =
+        when (val result = call(server, "migrate/getLocations")) {
+            is ApiResult.Err -> result
+            is ApiResult.Ok -> {
+                val json = result.value
+                val current = json.optString("currentLocation")
+                val descriptions = json.optJSONObject("descriptions")
+                val multipliers = json.optJSONObject("dataTransferMultipliers")
+                val ids = json.optJSONArray("locations")?.toStringList().orEmpty()
+                ApiResult.Ok(
+                    MigrationOptions(
+                        currentLocation = current,
+                        targets = ids.map { id ->
+                            MigrationTarget(
+                                id = id,
+                                description = descriptions?.optString(id).orEmpty()
+                                    .ifBlank { id },
+                                multiplier = multipliers?.optDouble(id, 1.0) ?: 1.0,
+                                isCurrent = current.isNotBlank() && current == id,
+                            )
+                        },
+                    ),
+                )
+            }
+        }
+
+    /**
+     * `migrate/start` — **moves the VPS to another datacentre**.
+     *
+     * Irreversible and disruptive: the machine is stopped, its IPv4 address is
+     * REPLACED, and the provider reports progress out of band. The UI must
+     * confirm first and then re-fetch, because every IP-dependent value
+     * (addresses, rDNS, the latency target) is stale the moment this returns.
+     */
+    suspend fun migrate(server: Server, location: String): ApiResult<String> =
+        when (val result = call(server, "migrate/start", mapOf("location" to location))) {
+            is ApiResult.Err -> result
+            is ApiResult.Ok -> ApiResult.Ok(
+                result.value.optString("message").ifBlank { "Migration started" },
+            )
+        }
+
+    /** `getRateLimitStatus` — useful to show how much API budget is left. */    suspend fun rateLimit(server: Server): ApiResult<Pair<Int, Int>> =
         when (val result = call(server, "getRateLimitStatus")) {
             is ApiResult.Err -> result
             is ApiResult.Ok -> ApiResult.Ok(

@@ -1,9 +1,13 @@
 package com.lm.ll.nerdcontrol.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,18 +15,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import com.lm.ll.nerdcontrol.data.api.LatencyProbe
 import com.lm.ll.nerdcontrol.data.api.LatencyResult
 import com.lm.ll.nerdcontrol.data.api.LatencyTransport
+import com.lm.ll.nerdcontrol.data.api.MigrationOptions
+import com.lm.ll.nerdcontrol.data.api.MigrationTarget
 import com.lm.ll.nerdcontrol.data.api.OsCatalog
 import com.lm.ll.nerdcontrol.data.api.PowerAction
 import com.lm.ll.nerdcontrol.data.api.Snapshot
@@ -101,6 +125,10 @@ fun ServerDetailScreen(
     latency: LatencyResult? = null,
     latencyBusy: Boolean = false,
     onMeasureLatency: (Int) -> Unit = {},
+    migration: MigrationOptions? = null,
+    migrationBusy: Boolean = false,
+    onLoadMigration: () -> Unit = {},
+    onMigrate: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
@@ -221,7 +249,11 @@ fun ServerDetailScreen(
             }
 
             state.error?.let { error ->
-                SectionCard(title = strings.failed) {
+                SectionCard(
+                    title = strings.failed,
+                    icon = Icons.Default.Warning,
+                    tint = MaterialTheme.colorScheme.error,
+                ) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     if (state.invalidCredentials) {
                         Text(
@@ -234,7 +266,7 @@ fun ServerDetailScreen(
                 }
             }
 
-            SectionCard(title = strings.powerActions) {
+            SectionCard(title = strings.powerActions, icon = Icons.Default.PowerSettingsNew) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     PowerButton(
                         label = strings.boot,
@@ -279,7 +311,7 @@ fun ServerDetailScreen(
                 }
             }
 
-            SectionCard(title = strings.resources) {
+            SectionCard(title = strings.resources, icon = Icons.Default.CloudQueue) {
                 ResourceBar(
                     label = strings.bandwidth,
                     stat = info?.bandwidth,
@@ -303,7 +335,7 @@ fun ServerDetailScreen(
                     )
                 }
                 info?.bandwidthResetAt?.let { epoch ->
-                    FieldRow(label = strings.bandwidth, value = strings.trafficResets.format(formatDate(epoch)))
+                    FieldRow(label = strings.resetDate, value = formatDate(epoch))
                 }
                 // Percentages here are the panel's cached sample, not a live
                 // probe — say so once instead of leaving the reader to guess.
@@ -314,7 +346,7 @@ fun ServerDetailScreen(
                 )
             }
 
-            SectionCard(title = strings.systemInfo) {
+            SectionCard(title = strings.systemInfo, icon = Icons.Default.Info) {
                 FieldRow(label = strings.os, value = info?.os)
                 // The ctrl panel ignores every location flag it was probed with,
                 // so this row would read "not reported" forever on the public
@@ -341,7 +373,7 @@ fun ServerDetailScreen(
                 }
             }
 
-            SectionCard(title = strings.ips) {
+            SectionCard(title = strings.ips, icon = Icons.Default.Language) {
                 if (info?.ips.isNullOrEmpty()) {
                     Text(strings.notReported, color = MaterialTheme.colorScheme.outline)
                 } else {
@@ -382,7 +414,7 @@ fun ServerDetailScreen(
                 }
             }
 
-            SectionCard(title = strings.latency) {
+            SectionCard(title = strings.latency, icon = Icons.Default.NetworkCheck) {
                 LatencyBody(
                     result = latency,
                     busy = latencyBusy,
@@ -393,6 +425,13 @@ fun ServerDetailScreen(
             }
 
             if (kiwi) {
+                MigrationCard(
+                    options = migration,
+                    busy = migrationBusy,
+                    onLoad = onLoadMigration,
+                    onMigrate = onMigrate,
+                )
+
                 SnapshotsCard(
                     snapshots = snapshots,
                     onCreate = { description, done -> onCreateSnapshot(description, done) },
@@ -402,7 +441,7 @@ fun ServerDetailScreen(
                     onReload = onLoadSnapshots,
                 )
 
-                SectionCard(title = strings.advanced) {
+                SectionCard(title = strings.advanced, icon = Icons.Default.Tune) {
                     TextButton(onClick = { showHostnameDialog = true }) { Text(strings.setHostname) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
                     TextButton(onClick = {
@@ -410,7 +449,11 @@ fun ServerDetailScreen(
                     }) { Text(strings.resetRootPassword) }
                 }
 
-                SectionCard(title = strings.dangerousZone) {
+                SectionCard(
+                    title = strings.dangerousZone,
+                    icon = Icons.Default.Warning,
+                    tint = MaterialTheme.colorScheme.error,
+                ) {
                     Text(
                         text = strings.reinstallWarning,
                         style = MaterialTheme.typography.bodySmall,
@@ -428,7 +471,7 @@ fun ServerDetailScreen(
                 }
             }
 
-            SectionCard(title = strings.rawFields) {
+            SectionCard(title = strings.rawFields, icon = Icons.Default.Code) {
                 TextButton(onClick = { showRaw = !showRaw }) {
                     Text(if (showRaw) strings.hideRawFields else strings.showRawFields)
                 }
@@ -677,20 +720,46 @@ private fun SnapshotsCard(
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
 
-    SectionCard(title = strings.snapshots) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (snapshots.isEmpty()) {
-                Text(
-                    text = strings.snapshotEmpty,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
+    SectionCard(title = strings.snapshots, icon = Icons.Default.Backup) {
+        // The two actions used to be plain text buttons sitting on the same
+        // baseline as the list text below, which made them look like labels.
+        // They now carry a filled surface, an icon and a border so the header
+        // row reads as a control strip.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = if (snapshots.isEmpty()) {
+                    strings.snapshotEmpty
+                } else {
+                    strings.snapshotCount.format(snapshots.size)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = onReload,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(strings.refresh, style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(onClick = onReload) { Text(strings.refresh) }
-            TextButton(onClick = { creating = !creating }) { Text(strings.snapshotCreate) }
+            FilledTonalButton(
+                onClick = { creating = !creating },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    if (creating) Icons.Default.Close else Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(strings.snapshotCreate, style = MaterialTheme.typography.labelMedium)
+            }
         }
 
         if (creating) {
@@ -703,7 +772,7 @@ private fun SnapshotsCard(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             )
             Spacer(Modifier.height(6.dp))
-            OutlinedButton(
+            Button(
                 onClick = {
                     onCreate(description) {
                         description = ""
@@ -711,7 +780,11 @@ private fun SnapshotsCard(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(strings.snapshotCreate) }
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(strings.snapshotCreate)
+            }
         }
 
         snapshots.forEach { snapshot ->
@@ -737,16 +810,24 @@ private fun SnapshotsCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { pendingRestore = snapshot.fileName }) {
-                        Text(strings.snapshotRestore)
-                    }
-                    TextButton(onClick = { onToggleSticky(snapshot.fileName) }) {
-                        Text(if (snapshot.sticky) strings.snapshotStickyOn else strings.snapshotSticky)
-                    }
-                    TextButton(onClick = { pendingDelete = snapshot.fileName }) {
-                        Text(strings.snapshotDelete, color = MaterialTheme.colorScheme.error)
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SnapshotAction(
+                        label = strings.snapshotRestore,
+                        icon = Icons.Default.Restore,
+                        onClick = { pendingRestore = snapshot.fileName },
+                    )
+                    SnapshotAction(
+                        label = if (snapshot.sticky) strings.snapshotStickyOn else strings.snapshotSticky,
+                        icon = if (snapshot.sticky) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        selected = snapshot.sticky,
+                        onClick = { onToggleSticky(snapshot.fileName) },
+                    )
+                    SnapshotAction(
+                        label = strings.snapshotDelete,
+                        icon = Icons.Default.Delete,
+                        danger = true,
+                        onClick = { pendingDelete = snapshot.fileName },
+                    )
                 }
             }
         }
@@ -850,6 +931,200 @@ private fun PowerButton(
             Spacer(Modifier.height(6.dp))
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
+    }
+}
+
+/**
+ * A per-snapshot action.
+ *
+ * Plain `TextButton`s read as plain text next to the row's own description, so
+ * these carry a bordered surface: the affordance is the border, and [danger]
+ * only changes the ink so a delete never looks like a primary action.
+ */
+@Composable
+private fun SnapshotAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    danger: Boolean = false,
+) {
+    val color = when {
+        danger -> MaterialTheme.colorScheme.error
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                },
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+                },
+                shape = RoundedCornerShape(10.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+    }
+}
+
+/**
+ * Datacentre migration for KiwiVM.
+ *
+ * The location list is fetched only on demand: `migrate/getLocations` costs an
+ * API call and most visits never need it. Once loaded, the current datacentre
+ * is marked and excluded from the picker — `migrate/start` to the current
+ * location is not a no-op, the provider rejects it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MigrationCard(
+    options: MigrationOptions?,
+    busy: Boolean,
+    onLoad: () -> Unit,
+    onMigrate: (String) -> Unit,
+) {
+    val strings = LocalStrings.current
+    var pending by remember { mutableStateOf<MigrationTarget?>(null) }
+
+    SectionCard(title = strings.migration, icon = Icons.Default.SwapHoriz) {
+        Text(
+            text = strings.migrationWarning,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (options == null) {
+            FilledTonalButton(onClick = onLoad, enabled = !busy) {
+                if (busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.migrationLoad)
+                }
+            }
+            return@SectionCard
+        }
+
+        // `currentLocation` is blank on some plans even though the list is
+        // populated, so say so instead of printing an empty "Current:".
+        Text(
+            text = options.currentLocation.ifBlank { strings.notReported }
+                .let { strings.migrationCurrent.format(it) },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (options.currentLocation.isBlank()) {
+            Text(
+                text = strings.migrationIpNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+
+        val selectable = options.targets.filterNot { it.isCurrent }
+        if (selectable.isEmpty()) {
+            Text(
+                text = strings.migrationNoTargets,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        } else {
+            Text(
+                text = strings.migrationTarget,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // Six locations is too many for a Row but small enough that the
+            // whole set can be visible at once, which the picker needs.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                selectable.forEach { target ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { pending = target },
+                        enabled = !busy,
+                        label = {
+                            Column {
+                                Text(
+                                    text = target.description,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                // A multiplier other than 1 changes the monthly
+                                // allowance, which the panel applies silently.
+                                if (target.multiplier != 1.0) {
+                                    Text(
+                                        text = strings.migrationMultiplier.format(target.multiplier),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        if (busy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    text = strings.loading,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    pending?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(strings.migration) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.migrationConfirm.format(target.description))
+                    Text(
+                        text = strings.migrationWarning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    onMigrate(target.id)
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(strings.cancel) }
+            },
+        )
     }
 }
 

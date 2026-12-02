@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lm.ll.nerdcontrol.data.api.ApiResult
 import com.lm.ll.nerdcontrol.data.api.LatencyProbe
 import com.lm.ll.nerdcontrol.data.api.LatencyResult
+import com.lm.ll.nerdcontrol.data.api.MigrationOptions
 import com.lm.ll.nerdcontrol.data.api.OsCatalog
 import com.lm.ll.nerdcontrol.data.api.PowerAction
 import com.lm.ll.nerdcontrol.data.api.Snapshot
@@ -69,6 +70,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _osCatalog = MutableStateFlow<Map<String, OsCatalog>>(emptyMap())
     val osCatalog = _osCatalog.asStateFlow()
+
+    /** Datacentres each KiwiVM server may move to, keyed by server id. */
+    private val _migration = MutableStateFlow<Map<String, MigrationOptions>>(emptyMap())
+    val migration = _migration.asStateFlow()
+
+    private val _migrationBusy = MutableStateFlow<Set<String>>(emptySet())
+    val migrationBusy = _migrationBusy.asStateFlow()
 
     /**
      * Latency results live beside [ServerUiState] rather than inside it, so a
@@ -283,8 +291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadOsCatalog(id: String) {
-        val server = servers.value.firstOrNull { it.id == id } ?: return
+    fun loadOsCatalog(id: String) {        val server = servers.value.firstOrNull { it.id == id } ?: return
         if (server.vendor != Vendor.BandwagonHost) return
         viewModelScope.launch {
             when (val result = vendors.kiwi().availableOs(server)) {
@@ -302,6 +309,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is ApiResult.Ok -> showToast(result.value)
                 is ApiResult.Err -> showToast(result.message)
             }
+        }
+    }
+
+    /**
+     * `migrate/getLocations`. Cached per server so reopening the card does not
+     * spend another API call; the UI offers an explicit reload.
+     */
+    fun loadMigrationOptions(id: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        if (_migrationBusy.value.contains(id)) return
+        _migrationBusy.update { it + id }
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().migrationOptions(server)) {
+                is ApiResult.Ok -> _migration.update { it + (id to result.value) }
+                is ApiResult.Err -> showToast(result.message)
+            }
+            _migrationBusy.update { it - id }
+        }
+    }
+
+    /**
+     * `migrate/start`. Re-fetches afterwards because the IPv4 address changes,
+     * which invalidates the IP list, rDNS and the latency target all at once.
+     */
+    fun migrate(id: String, location: String, onDone: (Boolean, String) -> Unit) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (server.vendor != Vendor.BandwagonHost) return
+        if (_migrationBusy.value.contains(id)) return
+        _migrationBusy.update { it + id }
+        viewModelScope.launch {
+            when (val result = vendors.kiwi().migrate(server, location)) {
+                is ApiResult.Ok -> {
+                    showToast(result.value)
+                    onDone(true, result.value)
+                    // The move runs out of band and the machine is stopped
+                    // during it, so an immediate re-fetch only records the
+                    // stopped state; give it a moment before asking again.
+                    delay(3000)
+                    refreshServer(server)
+                }
+
+                is ApiResult.Err -> {
+                    showToast(result.message)
+                    onDone(false, result.message)
+                }
+            }
+            _migrationBusy.update { it - id }
         }
     }
 

@@ -19,11 +19,14 @@
 - **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地，并排除在云备份之外。
 - **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置；保存后也会立刻拉一次数据，卡片不会停在「未知」。
 - **延迟测试**：详情页可测真实 ICMP 往返，给出每次采样、平均值、最低最高和抖动；若系统不允许打开 ICMP socket，会自动退回 TCP 握手并在界面上标明所用方式。
+- **卡片分组**：详情页每个板块（电源、资源、系统、IP、延迟、快照、机房、危险操作）都有图标标题，能一眼区分标题和它下面的内容行。
+- **启动即刷新**：打开应用进入主界面会立刻拉一次数据，不必手动点刷新，卡片不会停在「未知」。
 
 搬瓦工额外能力（KiwiVM 才有）：
 
 - **强制关机**：`kill`，比优雅关机更快断电。
-- **快照**：列表 / 创建 / 恢复 / 删除 / 标记长期保留，备注按 base64 存取。
+- **机房迁移**：拉取可选机房列表（含流量倍率），二次确认后迁移。**迁移会更换 IPv4 地址并中断服务**，界面上有明确警告。
+- **快照**：列表 / 创建 / 恢复 / 删除 / 标记长期保留，备注按 base64 存取；每个操作都是带图标和描边的按钮，不会和周围文字混在一起。
 - **重装系统**：拉取官方 16 个模板后选择安装。
 - **重置 root 密码**：新密码只显示一次，不进日志、不进调试台。
 - **改主机名**、**查看节点 / 套餐 / SSH 端口 / 负载 / 流量重置日期**、**IPv6 地址**。
@@ -36,7 +39,7 @@
 | 机型位置 | 从不返回 | `node_alias`（`node_location` 在本套餐为空） |
 | 内存实时用量 | 有时返回 `总量,0,总量,0` 假零值 | `mem_available_kb` 可信 |
 | 反向解析 | 本套餐返回 `This action is unavailable.` | 可用（`rdns_api_available`） |
-| 快照 / 重装 / 密码 / 主机名 / IPv6 | 不支持 | 支持 |
+| 快照 / 重装 / 密码 / 主机名 / IPv6 / 机房迁移 | 不支持 | 支持 |
 | 响应格式 | XML，`rdtype=json` 可切 JSON | 固定 JSON，`error: 0` 表示成功 |
 
 `info` 里 `statusmsg` 常常是空串、真实状态在 `vmstat`；ctrl 面板的用量数字是**缓存值**，短时间内重复请求逐字节相同。这些都已在解析层处理。
@@ -95,7 +98,7 @@ app/src/main/java/com/lm/ll/nerdcontrol/
 ├── data/
 │   ├── api/CtrlApiClient.kt      # RackNerd ctrl：OkHttp 调用 + ApiResult 封装
 │   ├── api/ApiParser.kt          # XML/JSON 双格式解析（SAX + org.json）
-│   ├── api/KiwiVmClient.kt       # 搬瓦工 KiwiVM：快照/重装/密码/主机名
+│   ├── api/KiwiVmClient.kt       # 搬瓦工 KiwiVM：快照/重装/密码/主机名/机房迁移
 │   ├── api/VpsProvider.kt        # 服务商抽象 + PowerAction 映射
 │   ├── model/Server.kt           # 服务器条目 + Vendor 枚举 + 端点常量
 │   ├── model/VpsInfo.kt          # ResourceStat 解析与 formatBytes
@@ -126,6 +129,7 @@ AgeTest             6 项   刚刚/秒/分/时/天分档、单位向下取整、
 - 收款码图片是运行时按名字查找的（`Resources.getIdentifier`），R8 看不到引用会把它当无用资源删掉，所以 `res/raw/keep.xml` 里用 `tools:keep` 保留了这两个文件名。**新增同类"按名字加载"的资源时要一起加进去**，否则 release 包会静默丢图（debug 包正常，只有 release 才暴露）。
 - 凭据不参与云备份：`res/xml/data_extraction_rules.xml` 与 `backup_rules.xml` 都排除了 DataStore 文件。加密密钥在 AndroidKeyStore 里，不会跟着备份走，恢复到新机只会得到一串解不开的 `enc:v1:…`，所以干脆不备份。
 - KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板和调试台都会把超长行截断到 120 / 160 字符，避免刷屏。
+- 机房迁移的 `migrate/getLocations` 在本套餐返回的 `currentLocation` 是**空串**（`node_location` / `node_datacenter` 同样为空），所以界面显示「当前：未上报」而不是猜一个机房。`migrate/start` 会先校验容量再校验机房名，所以拿不存在的机房去探测只会得到 `734104 Region is full`——无法非破坏性地测试这个动作，因此迁移入口必须二次确认。
 - 延迟测试用**真实 ICMP echo**。非 root 应用也能发 ICMP：内核的 `/proc/sys/net/ipv4/ping_group_range`（本机实测是 `0 2147483647`）允许非特权进程打开 `IPPROTO_ICMP` 的 **datagram** socket，`/system/bin/ping` 自己走的就是这条路——不需要 raw socket，也就不需要 `CAP_NET_RAW`。已在本应用的 `untrusted_app` 进程里验证过，能拿到真实回包。两个坑：`DatagramSocket()` 无法指定 `IPPROTO_ICMP`（会 `EINVAL`），必须用 `android.system.Os.socket`；所有 socket 调用必须离开主线程，否则只会得到 `NetworkOnMainThreadException`。若某些 OEM 收窄了 `ping_group_range` 导致 ICMP 不可用，会自动退回 TCP 握手，并在界面上把测量方式标出来。TCP 回退时端口拒绝连接（RST）算成功，因为响应回来了就证明这一趟往返存在；只有完全超时才计为失败。
 - 本项目与 RackNerd、BandwagonHost 均无隶属关系。
 - 自动刷新的定时器放在 `App.kt` 的 `repeatOnLifecycle(RESUMED)` 里，不在 `MainViewModel`。`viewModelScope` 会活到进程结束，放进去等于退到后台还继续按秒轮询两家面板——既耗电，也会把 KiwiVM 的账号级限流额度浪费在没人看的请求上。
