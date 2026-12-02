@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lm.ll.nerdcontrol.data.api.ApiResult
+import com.lm.ll.nerdcontrol.data.api.LatencyProbe
+import com.lm.ll.nerdcontrol.data.api.LatencyResult
 import com.lm.ll.nerdcontrol.data.api.OsCatalog
 import com.lm.ll.nerdcontrol.data.api.PowerAction
 import com.lm.ll.nerdcontrol.data.api.Snapshot
@@ -62,6 +64,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _osCatalog = MutableStateFlow<Map<String, OsCatalog>>(emptyMap())
     val osCatalog = _osCatalog.asStateFlow()
+
+    /**
+     * Latency results live beside [ServerUiState] rather than inside it, so a
+     * scheduled refresh does not wipe a measurement the user just ran.
+     */
+    private val _latency = MutableStateFlow<Map<String, LatencyResult>>(emptyMap())
+    val latency = _latency.asStateFlow()
+
+    private val _latencyBusy = MutableStateFlow<Set<String>>(emptySet())
+    val latencyBusy = _latencyBusy.asStateFlow()
 
     private var refreshJob: Job? = null
 
@@ -330,6 +342,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
                 is ApiResult.Err -> onDone(false, result.message)
             }
+        }
+    }
+
+    /**
+     * Runs [LatencyProbe] against the server's IPv4 address on [port].
+     *
+     * Uses the IP from the last successful info fetch rather than the
+     * hostname, because the panel's hostname is frequently `localhost…` and
+     * resolving it would measure DNS, not the VPS.
+     */
+    fun measureLatency(id: String, port: Int? = null) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        if (_latencyBusy.value.contains(id)) return
+        val info = stateFor(id).info
+        val host = info?.ips?.firstOrNull()
+            ?: info?.hostname?.takeIf { it.isNotBlank() && !it.startsWith("localhost") }
+            ?: return
+        val target = port ?: LatencyProbe.defaultPort(info?.sshPort)
+
+        _latencyBusy.update { it + id }
+        viewModelScope.launch {
+            val result = LatencyProbe.measure(host = host, port = target)
+            _latency.update { it + (id to result) }
+            _latencyBusy.update { it - id }
         }
     }
 

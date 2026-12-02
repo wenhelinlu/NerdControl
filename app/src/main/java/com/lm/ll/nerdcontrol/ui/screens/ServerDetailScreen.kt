@@ -54,6 +54,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lm.ll.nerdcontrol.data.api.LatencyProbe
+import com.lm.ll.nerdcontrol.data.api.LatencyResult
 import com.lm.ll.nerdcontrol.data.api.OsCatalog
 import com.lm.ll.nerdcontrol.data.api.PowerAction
 import com.lm.ll.nerdcontrol.data.api.Snapshot
@@ -93,6 +95,9 @@ fun ServerDetailScreen(
     onReinstallOs: (String) -> Unit = {},
     onResetRootPassword: ((String?, String) -> Unit) -> Unit = {},
     onSetHostname: (String, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+    latency: LatencyResult? = null,
+    latencyBusy: Boolean = false,
+    onMeasureLatency: (Int) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
@@ -353,6 +358,15 @@ fun ServerDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            SectionCard(title = strings.latency) {
+                LatencyBody(
+                    result = latency,
+                    busy = latencyBusy,
+                    defaultPort = LatencyProbe.defaultPort(info?.sshPort),
+                    onMeasure = onMeasureLatency,
+                )
             }
 
             if (kiwi) {
@@ -826,3 +840,103 @@ private fun LaunchedSnackbar(message: String, host: SnackbarHostState) {
 
 private fun formatDate(epochSeconds: Long): String =
     SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(epochSeconds * 1000L))
+
+/** "142 ms", and red once it is slow enough to feel sluggish over SSH. */
+private fun latencyValue(ms: Long): String = "$ms ms"
+
+@Composable
+private fun latencyColor(ms: Long): androidx.compose.ui.graphics.Color = when {
+    ms < 80 -> MaterialTheme.colorScheme.primary
+    ms < 180 -> MaterialTheme.colorScheme.onSurface
+    else -> MaterialTheme.colorScheme.error
+}
+
+/**
+ * Latency section body. Kept separate from the screen so the layout stays
+ * readable and the empty/running/result states sit next to each other.
+ */
+@Composable
+private fun LatencyBody(
+    result: LatencyResult?,
+    busy: Boolean,
+    defaultPort: Int,
+    onMeasure: (Int) -> Unit,
+) {
+    val strings = LocalStrings.current
+    var portText by rememberSaveable(result?.host) { mutableStateOf(defaultPort.toString()) }
+    val port = portText.toIntOrNull()
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedTextField(
+            value = portText,
+            onValueChange = { portText = it.filter(Char::isDigit).take(5) },
+            label = { Text(strings.latencyPort) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(
+            onClick = { port?.let(onMeasure) },
+            enabled = !busy && port != null && port in 1..65535,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Text(strings.latencyRun)
+            }
+        }
+    }
+
+    when {
+        busy -> Text(
+            text = strings.latencyRunning,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        result == null -> Text(
+            text = strings.latencyNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        !result.reachable -> Text(
+            text = strings.latencyUnreachable,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        else -> {
+            // Each probe is a handshake, so report the distribution rather than
+            // a single number that hides a bad tail.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                result.samples.forEach { sample ->
+                    Text(
+                        text = "$sample",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = latencyColor(sample),
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            FieldRow(label = strings.latencyAverage, value = latencyValue(result.average))
+            FieldRow(
+                label = strings.latencyRange,
+                value = "${result.min} / ${result.max} ms",
+            )
+            FieldRow(label = strings.latencyJitter, value = latencyValue(result.jitter))
+            Text(
+                text = "${result.host}:${result.port} · ${strings.latencyNote}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

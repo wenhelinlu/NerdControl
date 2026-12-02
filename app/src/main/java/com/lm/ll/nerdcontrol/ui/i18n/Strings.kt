@@ -169,6 +169,15 @@ data class Strings(
     val advanced: String,
     val dangerousZone: String,
     val deleteSnapshotConfirm: String,
+    val latency: String,
+    val latencyRun: String,
+    val latencyRunning: String,
+    val latencyAverage: String,
+    val latencyRange: String,
+    val latencyJitter: String,
+    val latencyUnreachable: String,
+    val latencyNote: String,
+    val latencyPort: String,
 )
 
 private val En = Strings(
@@ -319,6 +328,15 @@ private val En = Strings(
     advanced = "Advanced",
     dangerousZone = "Danger zone",
     deleteSnapshotConfirm = "Delete this snapshot permanently?",
+    latency = "Latency",
+    latencyRun = "Measure",
+    latencyRunning = "Measuring…",
+    latencyAverage = "Average",
+    latencyRange = "Min / max",
+    latencyJitter = "Jitter",
+    latencyUnreachable = "No reply on this port.",
+    latencyNote = "Measured as a TCP handshake, not ICMP ping — Android apps cannot send ping packets. A refused port still counts, since the reply proves the round trip.",
+    latencyPort = "Port",
 )
 
 private val Zh = Strings(
@@ -469,6 +487,15 @@ private val Zh = Strings(
     advanced = "高级",
     dangerousZone = "危险操作",
     deleteSnapshotConfirm = "确定永久删除这个快照吗？",
+    latency = "延迟测试",
+    latencyRun = "开始测试",
+    latencyRunning = "正在测试…",
+    latencyAverage = "平均",
+    latencyRange = "最低 / 最高",
+    latencyJitter = "抖动",
+    latencyUnreachable = "该端口没有响应。",
+    latencyNote = "用 TCP 握手计时，不是 ICMP ping——Android 应用没有权限发 ping 包。端口拒绝连接也算成功，因为响应本身就证明了这一趟往返。",
+    latencyPort = "端口",
 )
 
 fun stringsFor(lang: Lang): Strings = when (lang) {

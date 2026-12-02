@@ -68,6 +68,8 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
     val states by vm.states.collectAsStateWithLifecycle()
     val snapshots by vm.snapshots.collectAsStateWithLifecycle()
     val osCatalog by vm.osCatalog.collectAsStateWithLifecycle()
+    val latency by vm.latency.collectAsStateWithLifecycle()
+    val latencyBusy by vm.latencyBusy.collectAsStateWithLifecycle()
     val toast by vm.toast.collectAsStateWithLifecycle()
 
     val systemDark = isSystemInDarkTheme()
@@ -199,6 +201,9 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                                 onReinstallOs = { vm.reinstallOs(server.id, it) },
                                 onResetRootPassword = { done -> vm.resetRootPassword(server.id, done) },
                                 onSetHostname = { host, done -> vm.setHostname(server.id, host, done) },
+                                latency = latency[server.id],
+                                latencyBusy = latencyBusy.contains(server.id),
+                                onMeasureLatency = { port -> vm.measureLatency(server.id, port) },
                             )
                         }
                     }
