@@ -12,11 +12,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -35,6 +39,7 @@ import com.lm.ll.nerdcontrol.ui.screens.ServerListScreen
 import com.lm.ll.nerdcontrol.ui.screens.SettingsScreen
 import com.lm.ll.nerdcontrol.ui.theme.NerdControlTheme
 import com.lm.ll.nerdcontrol.ui.theme.Palette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -103,6 +108,25 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                 vm.showToast(null)
             }
 
+            // The auto-refresh timer lives here, not in MainViewModel, so it
+            // follows the UI lifecycle: `repeatOnLifecycle(RESUMED)` suspends the
+            // loop as soon as the app is backgrounded and restarts it on return.
+            // A timer inside `viewModelScope` kept polling both panels forever,
+            // which drained battery and (on KiwiVM) burned the per-account rate
+            // limit for data nobody could see.
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            val refreshSeconds = settings.refreshSeconds
+            val serversRef = rememberUpdatedState(servers)
+            LaunchedEffect(lifecycle, refreshSeconds) {
+                if (refreshSeconds <= 0) return@LaunchedEffect
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        delay(refreshSeconds * 1000L)
+                        serversRef.value.forEach { vm.refreshServer(it) }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(navController = nav, startDestination = Routes.LIST) {
                     composable(Routes.LIST) {
@@ -125,6 +149,12 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                             onSave = { server ->
                                 scope.launch {
                                     vm.saveServer(server)
+                                    // Fetch immediately using the object we just
+                                    // saved. Waiting for DataStore to emit and
+                                    // then looking the id up in `servers` used to
+                                    // race, leaving a freshly added server at
+                                    // "Unknown" until a manual refresh.
+                                    vm.refreshServer(server)
                                     vm.showToast(strings.serverSaved)
                                 }
                                 nav.popBackStack()
@@ -149,6 +179,12 @@ fun NerdControlApp(vm: MainViewModel = viewModel()) {
                             onSave = { server ->
                                 scope.launch {
                                     vm.saveServer(server)
+                                    // Fetch immediately using the object we just
+                                    // saved. Waiting for DataStore to emit and
+                                    // then looking the id up in `servers` used to
+                                    // race, leaving a freshly added server at
+                                    // "Unknown" until a manual refresh.
+                                    vm.refreshServer(server)
                                     vm.showToast(strings.serverSaved)
                                 }
                                 nav.popBackStack()

@@ -14,9 +14,10 @@
 - **原始 API 调试台**：任意 `action` + 任意附加参数，原样展示 HTTP 状态码、Content-Type 和响应体。
 - **中/英双语 + 明暗主题**：即时切换，不需要重启 Activity。
 - **两套配色**：Material You（Monet，跟随壁纸/系统主题色取色）与固定品牌绿，可与明暗主题自由组合；选择会持久化。首次启动默认 Monet。
-- **自动刷新**：可设 30 / 60 / 300 秒轮询。
+- **自动刷新**：可设 30 / 60 / 300 秒轮询；**应用退到后台时自动暂停**，回到前台再继续。
+- **数据时效**：列表和详情都会显示「更新于 X 分钟前」并实时递增。两家面板返回的都是缓存的用量数据，所以必须让用户看得出这组数字有多旧。
 - **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地，并排除在云备份之外。
-- **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置。
+- **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置；保存后也会立刻拉一次数据，卡片不会停在「未知」。
 - **延迟测试**：详情页可测真实 ICMP 往返，给出每次采样、平均值、最低最高和抖动；若系统不允许打开 ICMP socket，会自动退回 TCP 握手并在界面上标明所用方式。
 
 搬瓦工额外能力（KiwiVM 才有）：
@@ -114,7 +115,8 @@ app/src/main/java/com/lm/ll/nerdcontrol/
 ApiParserTest      10 项   XML/JSON 成功与失败、重复标签、空响应、畸形 XML
 ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位换算、纯百分比、缺省百分比
 ServerCodecTest     7 项   两家密钥分别落在哪个字段、旧数据默认服务商、VEID 兜底显示名
-LatencyProbeTest    11 项  平均值/最低最高/抖动计算、本机监听端口实测、拒绝连接算可达、空主机名、ICMP 校验和与报文格式、IPv6 字面量
+LatencyProbeTest   13 项  平均值/最低最高/抖动计算、本机监听端口实测、拒绝连接算可达、空主机名、ICMP 校验和与报文格式、IPv6 字面量、ICMP 无回包时回退 TCP
+AgeTest             6 项   刚刚/秒/分/时/天分档、单位向下取整、时钟偏斜不显示负数、中英文案齐全
 ```
 
 ## 说明
@@ -126,6 +128,8 @@ LatencyProbeTest    11 项  平均值/最低最高/抖动计算、本机监听�
 - KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板和调试台都会把超长行截断到 120 / 160 字符，避免刷屏。
 - 延迟测试用**真实 ICMP echo**。非 root 应用也能发 ICMP：内核的 `/proc/sys/net/ipv4/ping_group_range`（本机实测是 `0 2147483647`）允许非特权进程打开 `IPPROTO_ICMP` 的 **datagram** socket，`/system/bin/ping` 自己走的就是这条路——不需要 raw socket，也就不需要 `CAP_NET_RAW`。已在本应用的 `untrusted_app` 进程里验证过，能拿到真实回包。两个坑：`DatagramSocket()` 无法指定 `IPPROTO_ICMP`（会 `EINVAL`），必须用 `android.system.Os.socket`；所有 socket 调用必须离开主线程，否则只会得到 `NetworkOnMainThreadException`。若某些 OEM 收窄了 `ping_group_range` 导致 ICMP 不可用，会自动退回 TCP 握手，并在界面上把测量方式标出来。TCP 回退时端口拒绝连接（RST）算成功，因为响应回来了就证明这一趟往返存在；只有完全超时才计为失败。
 - 本项目与 RackNerd、BandwagonHost 均无隶属关系。
+- 自动刷新的定时器放在 `App.kt` 的 `repeatOnLifecycle(RESUMED)` 里，不在 `MainViewModel`。`viewModelScope` 会活到进程结束，放进去等于退到后台还继续按秒轮询两家面板——既耗电，也会把 KiwiVM 的账号级限流额度浪费在没人看的请求上。
+- 两家面板返回的都是**缓存的用量**（同一台机器的 `bw` 在多次采样间字节完全相同），所以界面必须显示「更新于 X 前」。这个时间戳由 `VpsInfo.updatedAt` 提供，`rememberNow()` 每 15 秒推一次，让数字自己往前走，而不是停在数据到手的那一刻。
 
 ## 构建环境
 

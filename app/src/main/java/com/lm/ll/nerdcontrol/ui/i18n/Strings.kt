@@ -181,6 +181,14 @@ data class Strings(
     val latencyPort: String,
     val latencyIcmp: String,
     val latencyTcp: String,
+    val ageJustNow: String,
+    val ageSeconds: String,
+    val ageMinutes: String,
+    val ageHours: String,
+    val ageDays: String,
+    val ageAgo: String,
+    val updated: String,
+    val staleHint: String,
 )
 
 private val En = Strings(
@@ -343,6 +351,14 @@ private val En = Strings(
     latencyPort = "Port",
     latencyIcmp = "ICMP echo",
     latencyTcp = "TCP handshake",
+    ageJustNow = "just now",
+    ageSeconds = "s",
+    ageMinutes = "m",
+    ageHours = "h",
+    ageDays = "d",
+    ageAgo = "%s ago",
+    updated = "Updated",
+    staleHint = "Both panels serve cached usage, so these numbers can lag behind the machine itself.",
 )
 
 private val Zh = Strings(
@@ -505,6 +521,14 @@ private val Zh = Strings(
     latencyPort = "端口",
     latencyIcmp = "ICMP echo",
     latencyTcp = "TCP 握手",
+    ageJustNow = "刚刚",
+    ageSeconds = " 秒",
+    ageMinutes = " 分钟",
+    ageHours = " 小时",
+    ageDays = " 天",
+    ageAgo = "%s前",
+    updated = "更新于",
+    staleHint = "两家面板都返回缓存的用量数据，所以这些数字可能滞后于机器本身。",
 )
 
 fun stringsFor(lang: Lang): Strings = when (lang) {

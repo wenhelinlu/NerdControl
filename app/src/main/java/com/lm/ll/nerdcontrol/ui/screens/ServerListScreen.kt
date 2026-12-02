@@ -43,6 +43,8 @@ import com.lm.ll.nerdcontrol.ui.ServerUiState
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
 import com.lm.ll.nerdcontrol.ui.components.UsageBar
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
+import com.lm.ll.nerdcontrol.ui.i18n.formatAge
+import com.lm.ll.nerdcontrol.ui.i18n.rememberNow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +98,9 @@ fun ServerListScreen(
                 onAdd = onAdd,
             )
         } else {
+            // One clock for the whole list, so every card's age advances together
+            // and the list does not recompose once per card per tick.
+            val now = rememberNow()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -107,6 +112,7 @@ fun ServerListScreen(
                     ServerCard(
                         server = server,
                         state = states[server.id] ?: ServerUiState(),
+                        now = now,
                         onClick = { onOpen(server.id) },
                     )
                 }
@@ -120,6 +126,7 @@ fun ServerListScreen(
 private fun ServerCard(
     server: Server,
     state: ServerUiState,
+    now: Long,
     onClick: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -202,6 +209,16 @@ private fun ServerCard(
                     modifier = Modifier.weight(1f),
                 )
             }
+            // The age matters more on the list than on the detail screen: a card
+            // is what the user glances at to decide whether to open anything, and
+            // both panels serve cached usage.
+            val updatedAt = info.updatedAt
+            Text(
+                text = "${strings.updated} ${formatAge(now - updatedAt, strings)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+            )
         }
 
         state.error?.let { error ->

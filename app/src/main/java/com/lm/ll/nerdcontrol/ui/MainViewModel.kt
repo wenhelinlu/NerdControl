@@ -15,18 +15,14 @@ import com.lm.ll.nerdcontrol.data.model.Vendor
 import com.lm.ll.nerdcontrol.data.model.VpsInfo
 import com.lm.ll.nerdcontrol.data.store.AppSettings
 import com.lm.ll.nerdcontrol.data.store.ServerStore
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Per-server transient state: the last fetch result and any in-flight action. */
@@ -41,6 +37,15 @@ data class ServerUiState(
     val rdnsUnavailable: Boolean = false,
 )
 
+/**
+ * Owns the server list and every per-server request.
+ *
+ * There is deliberately no auto-refresh loop in here: `viewModelScope` outlives
+ * the UI, so a timer started here kept polling both panels while the app was in
+ * the background — wasted battery, and on KiwiVM it burns the per-account rate
+ * limit for data nobody is looking at. The timer lives in `App.kt` under
+ * `repeatOnLifecycle(RESUMED)`; this class just exposes [refreshAll] / [refresh].
+ */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = ServerStore(app)
@@ -75,49 +80,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _latencyBusy = MutableStateFlow<Set<String>>(emptySet())
     val latencyBusy = _latencyBusy.asStateFlow()
 
-    private var refreshJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            // Only the interval matters here. Collecting the whole AppSettings
-            // restarted the timer on every unrelated change (theme, language…),
-            // which meant a 30 s cycle could be kept alive forever by fiddling
-            // with the settings screen.
-            settings
-                .map { it.refreshSeconds }
-                .distinctUntilChanged()
-                .collect { seconds ->
-                    refreshJob?.cancel()
-                    if (seconds > 0) {
-                        refreshJob = viewModelScope.launch {
-                            while (isActive) {
-                                delay(seconds * 1000L)
-                                servers.value.forEach { refresh(it.id) }
-                            }
-                        }
-                    }
-                }
-        }
-    }
-
     fun stateFor(id: String): ServerUiState = _states.value[id] ?: ServerUiState()
 
     fun refreshAll() {
-        servers.value.forEach { refresh(it.id) }
+        servers.value.forEach { refreshServer(it) }
     }
 
-    fun refresh(id: String) {
-        val server = servers.value.firstOrNull { it.id == id } ?: return
-        val current = stateFor(id)
+    /**
+     * Fetches one server and stores the result.
+     *
+     * Takes the [Server] object instead of an id so it can be called straight
+     * after a save: DataStore emits the new list asynchronously, and looking the
+     * id up in [servers] during that window would silently do nothing — which is
+     * why a freshly added server used to sit at "Unknown" until the next manual
+     * refresh.
+     */
+    fun refreshServer(server: Server) {
+        val current = _states.value[server.id] ?: ServerUiState()
         if (current.loading || current.busyAction != null) return
-        update(id) { it.copy(loading = true, error = null, invalidCredentials = false) }
+        update(server.id) { it.copy(loading = true, error = null, invalidCredentials = false) }
         viewModelScope.launch {
             when (val result = vendors.forServer(server).info(server)) {
-                is ApiResult.Ok -> update(id) {
+                is ApiResult.Ok -> update(server.id) {
                     it.copy(info = result.value, loading = false, error = null, invalidCredentials = false)
                 }
 
-                is ApiResult.Err -> update(id) {
+                is ApiResult.Err -> update(server.id) {
                     it.copy(
                         loading = false,
                         error = result.message,
@@ -127,6 +115,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    fun refresh(id: String) {
+        val server = servers.value.firstOrNull { it.id == id } ?: return
+        refreshServer(server)
     }
 
     fun power(id: String, action: PowerAction) {

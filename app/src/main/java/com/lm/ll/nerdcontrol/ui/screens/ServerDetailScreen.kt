@@ -69,6 +69,8 @@ import com.lm.ll.nerdcontrol.ui.components.ResourceBar
 import com.lm.ll.nerdcontrol.ui.components.SectionCard
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
+import com.lm.ll.nerdcontrol.ui.i18n.formatAge
+import com.lm.ll.nerdcontrol.ui.i18n.rememberNow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,6 +179,18 @@ fun ServerDetailScreen(
                 StatusPill(info?.online)
                 if (state.loading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+                // Both panels serve cached usage, so show how old the numbers
+                // are rather than letting a stale percentage look live.
+                val updatedAt = info?.updatedAt
+                if (updatedAt != null && updatedAt > 0L) {
+                    val now = rememberNow()
+                    Text(
+                        text = "${strings.updated} ${formatAge(now - updatedAt, strings)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onRefresh, enabled = !state.loading) {
@@ -291,6 +305,13 @@ fun ServerDetailScreen(
                 info?.bandwidthResetAt?.let { epoch ->
                     FieldRow(label = strings.bandwidth, value = strings.trafficResets.format(formatDate(epoch)))
                 }
+                // Percentages here are the panel's cached sample, not a live
+                // probe — say so once instead of leaving the reader to guess.
+                Text(
+                    text = strings.staleHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
             }
 
             SectionCard(title = strings.systemInfo) {
