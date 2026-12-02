@@ -30,8 +30,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -89,7 +93,9 @@ import com.lm.ll.nerdcontrol.data.model.Vendor
 import com.lm.ll.nerdcontrol.data.model.formatBytes
 import com.lm.ll.nerdcontrol.ui.ServerUiState
 import com.lm.ll.nerdcontrol.ui.components.FieldRow
+import com.lm.ll.nerdcontrol.ui.components.InlineAction
 import com.lm.ll.nerdcontrol.ui.components.ResourceBar
+import com.lm.ll.nerdcontrol.ui.components.RowAction
 import com.lm.ll.nerdcontrol.ui.components.SectionCard
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
@@ -393,7 +399,11 @@ fun ServerDetailScreen(
                             // until an attempt fails.
                             val canEdit = info.rdnsAvailable != false && !state.rdnsUnavailable
                             if (canEdit) {
-                                TextButton(onClick = { rdnsTarget = ip }) { Text(strings.setRdns) }
+                                InlineAction(
+                                    label = strings.setRdns,
+                                    icon = Icons.Default.Dns,
+                                    onClick = { rdnsTarget = ip },
+                                )
                             }
                         }
                     }
@@ -442,11 +452,16 @@ fun ServerDetailScreen(
                 )
 
                 SectionCard(title = strings.advanced, icon = Icons.Default.Tune) {
-                    TextButton(onClick = { showHostnameDialog = true }) { Text(strings.setHostname) }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-                    TextButton(onClick = {
-                        confirmReset = true
-                    }) { Text(strings.resetRootPassword) }
+                    RowAction(
+                        label = strings.setHostname,
+                        icon = Icons.Default.Dns,
+                        onClick = { showHostnameDialog = true },
+                    )
+                    RowAction(
+                        label = strings.resetRootPassword,
+                        icon = Icons.Default.Key,
+                        onClick = { confirmReset = true },
+                    )
                 }
 
                 SectionCard(
@@ -472,9 +487,14 @@ fun ServerDetailScreen(
             }
 
             SectionCard(title = strings.rawFields, icon = Icons.Default.Code) {
-                TextButton(onClick = { showRaw = !showRaw }) {
-                    Text(if (showRaw) strings.hideRawFields else strings.showRawFields)
-                }
+                RowAction(
+                    label = if (showRaw) strings.hideRawFields else strings.showRawFields,
+                    icon = if (showRaw) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    onClick = { showRaw = !showRaw },
+                    // The expand arrow already says which way this goes; a
+                    // trailing chevron would imply navigation instead.
+                    showChevron = false,
+                )
                 if (showRaw) {
                     info?.fields?.forEach { (k, v) ->
                         FieldRow(label = k, value = v)
@@ -811,18 +831,18 @@ private fun SnapshotsCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SnapshotAction(
+                    InlineAction(
                         label = strings.snapshotRestore,
                         icon = Icons.Default.Restore,
                         onClick = { pendingRestore = snapshot.fileName },
                     )
-                    SnapshotAction(
+                    InlineAction(
                         label = if (snapshot.sticky) strings.snapshotStickyOn else strings.snapshotSticky,
                         icon = if (snapshot.sticky) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         selected = snapshot.sticky,
                         onClick = { onToggleSticky(snapshot.fileName) },
                     )
-                    SnapshotAction(
+                    InlineAction(
                         label = strings.snapshotDelete,
                         icon = Icons.Default.Delete,
                         danger = true,
@@ -931,55 +951,6 @@ private fun PowerButton(
             Spacer(Modifier.height(6.dp))
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
-    }
-}
-
-/**
- * A per-snapshot action.
- *
- * Plain `TextButton`s read as plain text next to the row's own description, so
- * these carry a bordered surface: the affordance is the border, and [danger]
- * only changes the ink so a delete never looks like a primary action.
- */
-@Composable
-private fun SnapshotAction(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    selected: Boolean = false,
-    danger: Boolean = false,
-) {
-    val color = when {
-        danger -> MaterialTheme.colorScheme.error
-        selected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                } else {
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-                },
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
-                },
-                shape = RoundedCornerShape(10.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }
 
