@@ -194,6 +194,7 @@ data class Strings(
     val migrationLoad: String,
     val migrationCurrent: String,
     val migrationTarget: String,
+    val migrate: String,
     val migrationWarning: String,
     val migrationNoTargets: String,
     val migrationMultiplier: String,
@@ -202,6 +203,7 @@ data class Strings(
     val migrationFailed: String,
     val migrationIpNote: String,
     val resetDate: String,
+    val typeToConfirm: String,
 )
 
 private val En = Strings(
@@ -377,6 +379,7 @@ private val En = Strings(
     migrationLoad = "Load locations",
     migrationCurrent = "Current: %s",
     migrationTarget = "Move to",
+    migrate = "Move",
     migrationWarning = "Moving replaces this machine's IPv4 address and everything on it is stopped until the move finishes. Existing DNS records and firewall rules that reference the old IP will stop working.",
     migrationNoTargets = "No other datacentre is available for this plan right now.",
     migrationMultiplier = "traffic ×%.2f",
@@ -385,6 +388,7 @@ private val En = Strings(
     migrationFailed = "Could not start the migration",
     migrationIpNote = "Location is not reported on every plan, so the current datacentre may be unknown.",
     resetDate = "Traffic resets",
+    typeToConfirm = "Type %s to confirm.",
 )
 
 private val Zh = Strings(
@@ -560,6 +564,7 @@ private val Zh = Strings(
     migrationLoad = "加载可选机房",
     migrationCurrent = "当前：%s",
     migrationTarget = "迁移到",
+    migrate = "迁移",
     migrationWarning = "迁移会更换这台机器的 IPv4 地址，并且中途会一直关机。指向旧 IP 的 DNS 记录和防火墙规则都会失效。",
     migrationNoTargets = "该套餐当前没有可迁移的其他机房。",
     migrationMultiplier = "流量 ×%.2f",
@@ -568,6 +573,7 @@ private val Zh = Strings(
     migrationFailed = "迁移启动失败",
     migrationIpNote = "并非所有套餐都返回机房位置，所以当前机房可能显示为未知。",
     resetDate = "流量重置",
+    typeToConfirm = "请输入 %s 以确认。",
 )
 
 fun stringsFor(lang: Lang): Strings = when (lang) {

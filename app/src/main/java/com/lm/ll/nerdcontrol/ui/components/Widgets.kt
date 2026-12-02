@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -337,6 +344,109 @@ fun RowAction(
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(18.dp),
             )
+        }
+    }
+}
+
+/**
+ * Confirmation that costs more than a tap, for operations that cannot be undone.
+ *
+ * A plain confirm dialog is one stray tap away from wiping a disk, so the user
+ * has to retype [token] before the confirm button enables. The token is the
+ * value about to be applied — the OS template being installed, the datacentre
+ * being migrated to — rather than a constant like "DELETE": a constant proves
+ * the user was paying attention, while the real value also proves they picked
+ * the right option, which is the failure that actually happens (`debian-11` and
+ * `debian-12` look identical in a chip row).
+ *
+ * The comparison trims surrounding whitespace and ignores case, because neither
+ * changes which operation is being confirmed; IME capitalisation on the first
+ * character was the one mismatch users hit for no reason.
+ */
+@Composable
+fun TypedConfirmDialog(
+    title: String,
+    token: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    body: @Composable () -> Unit,
+) {
+    val strings = LocalStrings.current
+    var typed by rememberSaveable(token) { mutableStateOf("") }
+    val matched = typed.trim().equals(token.trim(), ignoreCase = true)
+    val mono = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+    )
+
+    // Deliberately NOT `androidx.compose.material3.AlertDialog`: its `text` slot
+    // is one scroll container, so when a caller passes a tall body (the
+    // reinstall picker lists 16 templates) the confirmation field and the
+    // buttons get pushed out and Material clips them silently — worse, a
+    // scroll modifier inside that slot measures badly and can drop content
+    // entirely. Here the title and the button row are pinned and only the body
+    // scrolls, so the dialog is always confirmable regardless of locale.
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = androidx.compose.ui.unit.Dp(6f),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    body()
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = strings.typeToConfirm.format(token),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    isError = typed.isNotEmpty() && !matched,
+                    textStyle = mono,
+                    placeholder = {
+                        Text(text = token, style = mono, color = MaterialTheme.colorScheme.outline)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) {
+                        Text(strings.cancel)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    androidx.compose.material3.TextButton(onClick = onConfirm, enabled = matched) {
+                        Text(
+                            text = confirmLabel,
+                            color = if (matched) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

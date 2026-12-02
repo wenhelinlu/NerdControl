@@ -98,6 +98,7 @@ import com.lm.ll.nerdcontrol.ui.components.ResourceBar
 import com.lm.ll.nerdcontrol.ui.components.RowAction
 import com.lm.ll.nerdcontrol.ui.components.SectionCard
 import com.lm.ll.nerdcontrol.ui.components.StatusPill
+import com.lm.ll.nerdcontrol.ui.components.TypedConfirmDialog
 import com.lm.ll.nerdcontrol.ui.i18n.LocalStrings
 import com.lm.ll.nerdcontrol.ui.i18n.formatAge
 import com.lm.ll.nerdcontrol.ui.i18n.rememberNow
@@ -618,26 +619,11 @@ fun ServerDetailScreen(
         )
     }
 
-    if (showReinstall) {
-        AlertDialog(
-            onDismissRequest = { showReinstall = false },
-            title = { Text(strings.reinstall) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(strings.reinstallWarning, color = MaterialTheme.colorScheme.error)
-                    osCatalog?.installed?.let {
-                        Text("${strings.installedOs}: $it", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showReinstall = false }) { Text(strings.cancel) }
-            },
-        )
-    }
-
-    // Kept outside the dialog above so the OS list stays scrollable and the
-    // destructive action keeps its own confirmation.
+    // One dialog, not two. There used to be an extra placeholder AlertDialog
+    // above this one that only carried the warning text and a Cancel button;
+    // it rendered on top of the real picker and made the flow look like a
+    // dead end. ReinstallPicker already states the warning and the installed
+    // system itself.
     if (showReinstall && !osCatalog?.templates.isNullOrEmpty()) {
         ReinstallPicker(
             catalog = osCatalog!!,
@@ -680,19 +666,36 @@ private fun ReinstallPicker(
 ) {
     val strings = LocalStrings.current
     var selected by rememberSaveable { mutableStateOf(catalog.installed.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(strings.reinstall) },
-        text = {
-            Column {
+    // A chip row cannot convey that a click is irreversible, and `debian-11`
+    // reads as `debian-12` at a glance, so the template name is retyped rather
+    // than merely tapped.
+    TypedConfirmDialog(
+        title = strings.reinstall,
+        token = selected,
+        confirmLabel = strings.reinstall,
+        onConfirm = { onPick(selected) },
+        onDismiss = onDismiss,
+        body = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = strings.reinstallWarning,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Spacer(Modifier.height(12.dp))
-                // 16 templates is too many for a Column inside an AlertDialog,
-                // so the list is capped and the chosen one is echoed below.
+                catalog.installed?.let {
+                    Text(
+                        text = "${strings.installedOs}: $it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 16 templates is too many to state one per line, so they wrap
+                // as chips and the chosen one is restated in full by the typed
+                // confirmation below. No scroll modifier here on purpose:
+                // TypedConfirmDialog already scrolls its body, and nesting a
+                // second vertical scroll of the same direction makes the gesture
+                // ambiguous (a drag scrolls the chips until they run out, then
+                // suddenly the dialog — which reads as a jitter).
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -712,15 +715,6 @@ private fun ReinstallPicker(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onPick(selected) },
-                enabled = selected.isNotBlank() && selected != catalog.installed,
-            ) { Text(strings.confirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
         },
     )
 }
@@ -1073,10 +1067,19 @@ private fun MigrationCard(
     }
 
     pending?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(strings.migration) },
-            text = {
+        // The location id is the token, not the human description: the id is
+        // what actually gets sent to migrate/start, so retyping it proves the
+        // selection rather than merely the intent.
+        TypedConfirmDialog(
+            title = strings.migration,
+            token = target.id,
+            confirmLabel = strings.migrate,
+            onConfirm = {
+                pending = null
+                onMigrate(target.id)
+            },
+            onDismiss = { pending = null },
+            body = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.migrationConfirm.format(target.description))
                     Text(
@@ -1085,15 +1088,6 @@ private fun MigrationCard(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pending = null
-                    onMigrate(target.id)
-                }) { Text(strings.confirm) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(strings.cancel) }
             },
         )
     }
