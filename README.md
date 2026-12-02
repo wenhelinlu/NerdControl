@@ -17,7 +17,7 @@
 - **自动刷新**：可设 30 / 60 / 300 秒轮询。
 - **凭据加密存储**：密钥用 AndroidKeyStore（AES/GCM）加密后保存在本地，并排除在云备份之外。
 - **添加前先测连通**：填完凭据点「测试连接」即可验证，不必先存一台坏配置。
-- **延迟测试**：详情页可直接测 TCP 握手往返（默认端口取面板报告的 SSH 端口），给出平均值、最低最高和抖动。第一次握手不计入，避免冷启动把数值拉高。
+- **延迟测试**：详情页可测真实 ICMP 往返，给出每次采样、平均值、最低最高和抖动；若系统不允许打开 ICMP socket，会自动退回 TCP 握手并在界面上标明所用方式。
 
 搬瓦工额外能力（KiwiVM 才有）：
 
@@ -114,7 +114,7 @@ app/src/main/java/com/lm/ll/nerdcontrol/
 ApiParserTest      10 项   XML/JSON 成功与失败、重复标签、空响应、畸形 XML
 ResourceStatTest    9 项   真实抓包数据、内存桩数据识别、单位换算、纯百分比、缺省百分比
 ServerCodecTest     7 项   两家密钥分别落在哪个字段、旧数据默认服务商、VEID 兜底显示名
-LatencyProbeTest    8 项   平均值/最低最高/抖动计算、本机监听端口实测、拒绝连接算可达、空主机名
+LatencyProbeTest    11 项  平均值/最低最高/抖动计算、本机监听端口实测、拒绝连接算可达、空主机名、ICMP 校验和与报文格式、IPv6 字面量
 ```
 
 ## 说明
@@ -124,7 +124,7 @@ LatencyProbeTest    8 项   平均值/最低最高/抖动计算、本机监听�
 - 收款码图片是运行时按名字查找的（`Resources.getIdentifier`），R8 看不到引用会把它当无用资源删掉，所以 `res/raw/keep.xml` 里用 `tools:keep` 保留了这两个文件名。**新增同类"按名字加载"的资源时要一起加进去**，否则 release 包会静默丢图（debug 包正常，只有 release 才暴露）。
 - 凭据不参与云备份：`res/xml/data_extraction_rules.xml` 与 `backup_rules.xml` 都排除了 DataStore 文件。加密密钥在 AndroidKeyStore 里，不会跟着备份走，恢复到新机只会得到一串解不开的 `enc:v1:…`，所以干脆不备份。
 - KiwiVM 的 `getLiveServiceInfo` 会顺带返回一张 base64 截图（`screendump_png_base64`，十几 KB），原始字段面板和调试台都会把超长行截断到 120 / 160 字符，避免刷屏。
-- 延迟测试用的是 TCP 握手而不是 ICMP：普通 Android 应用没有 `CAP_NET_RAW`，发不出 ping 包（`Runtime.exec("ping")` 同样失败）。所以数值会比 `ping` 略高几毫秒，但它测的是"这台机器现在肯不肯接受连接"，对 SSH 体验更有参考价值。端口拒绝连接（RST）算成功，因为响应回来了就证明这一趟往返存在；只有完全超时才计为失败。第一次握手会被丢弃，因为冷启动时路由、无线电唤醒和 ART 预热会额外花掉约 100 ms。
+- 延迟测试用**真实 ICMP echo**。非 root 应用也能发 ICMP：内核的 `/proc/sys/net/ipv4/ping_group_range`（本机实测是 `0 2147483647`）允许非特权进程打开 `IPPROTO_ICMP` 的 **datagram** socket，`/system/bin/ping` 自己走的就是这条路——不需要 raw socket，也就不需要 `CAP_NET_RAW`。已在本应用的 `untrusted_app` 进程里验证过，能拿到真实回包。两个坑：`DatagramSocket()` 无法指定 `IPPROTO_ICMP`（会 `EINVAL`），必须用 `android.system.Os.socket`；所有 socket 调用必须离开主线程，否则只会得到 `NetworkOnMainThreadException`。若某些 OEM 收窄了 `ping_group_range` 导致 ICMP 不可用，会自动退回 TCP 握手，并在界面上把测量方式标出来。TCP 回退时端口拒绝连接（RST）算成功，因为响应回来了就证明这一趟往返存在；只有完全超时才计为失败。
 - 本项目与 RackNerd、BandwagonHost 均无隶属关系。
 
 ## 构建环境

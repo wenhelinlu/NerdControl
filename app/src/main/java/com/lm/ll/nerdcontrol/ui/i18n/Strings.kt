@@ -177,7 +177,10 @@ data class Strings(
     val latencyJitter: String,
     val latencyUnreachable: String,
     val latencyNote: String,
+    val latencyTcpNote: String,
     val latencyPort: String,
+    val latencyIcmp: String,
+    val latencyTcp: String,
 )
 
 private val En = Strings(
@@ -335,8 +338,11 @@ private val En = Strings(
     latencyRange = "Min / max",
     latencyJitter = "Jitter",
     latencyUnreachable = "No reply on this port.",
-    latencyNote = "Measured as a TCP handshake, not ICMP ping — Android apps cannot send ping packets. A refused port still counts, since the reply proves the round trip.",
+    latencyNote = "Real ICMP echo, the same mechanism the system ping uses. If the app is not allowed to open an ICMP socket it falls back to a TCP handshake and says so.",
+    latencyTcpNote = "The ICMP socket was refused, or the host drops ICMP, so this measures a TCP handshake on the port above. A refused connection still counts: the reply proves the round trip.",
     latencyPort = "Port",
+    latencyIcmp = "ICMP echo",
+    latencyTcp = "TCP handshake",
 )
 
 private val Zh = Strings(
@@ -494,8 +500,11 @@ private val Zh = Strings(
     latencyRange = "最低 / 最高",
     latencyJitter = "抖动",
     latencyUnreachable = "该端口没有响应。",
-    latencyNote = "用 TCP 握手计时，不是 ICMP ping——Android 应用没有权限发 ping 包。端口拒绝连接也算成功，因为响应本身就证明了这一趟往返。",
+    latencyNote = "真实 ICMP echo，和系统 ping 用的是同一套机制。如果系统不允许打开 ICMP socket，会退回 TCP 握手并在界面上标明。",
+    latencyTcpNote = "ICMP socket 被拒绝，或这台机器屏蔽了 ICMP，所以改用上面端口的 TCP 握手来测。端口拒绝连接也算成功——响应回来了就证明这一趟往返存在。",
     latencyPort = "端口",
+    latencyIcmp = "ICMP echo",
+    latencyTcp = "TCP 握手",
 )
 
 fun stringsFor(lang: Lang): Strings = when (lang) {

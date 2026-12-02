@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lm.ll.nerdcontrol.data.api.LatencyProbe
 import com.lm.ll.nerdcontrol.data.api.LatencyResult
+import com.lm.ll.nerdcontrol.data.api.LatencyTransport
 import com.lm.ll.nerdcontrol.data.api.OsCatalog
 import com.lm.ll.nerdcontrol.data.api.PowerAction
 import com.lm.ll.nerdcontrol.data.api.Snapshot
@@ -365,6 +366,7 @@ fun ServerDetailScreen(
                     result = latency,
                     busy = latencyBusy,
                     defaultPort = LatencyProbe.defaultPort(info?.sshPort),
+                    host = info?.ips?.firstOrNull().orEmpty(),
                     onMeasure = onMeasureLatency,
                 )
             }
@@ -860,31 +862,52 @@ private fun LatencyBody(
     result: LatencyResult?,
     busy: Boolean,
     defaultPort: Int,
+    host: String,
     onMeasure: (Int) -> Unit,
 ) {
     val strings = LocalStrings.current
     var portText by rememberSaveable(result?.host) { mutableStateOf(defaultPort.toString()) }
     val port = portText.toIntOrNull()
+    // ICMP needs no port, so the field stays hidden until a measurement has
+    // actually fallen back to TCP and the user may want a different one.
+    val needsPort = result?.transport == LatencyTransport.Tcp
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OutlinedTextField(
-            value = portText,
-            onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-            label = { Text(strings.latencyPort) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done,
-            ),
-            modifier = Modifier.weight(1f),
-        )
+        if (needsPort) {
+            OutlinedTextField(
+                value = portText,
+                onValueChange = { portText = it.filter(Char::isDigit).take(5) },
+                label = { Text(strings.latencyPort) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.latencyIcmp,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = result?.host?.takeIf { it.isNotBlank() } ?: host,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         FilledTonalButton(
-            onClick = { port?.let(onMeasure) },
-            enabled = !busy && port != null && port in 1..65535,
+            // With ICMP the port is irrelevant, so fall back to the default
+            // rather than disabling the button on an empty hidden field.
+            onClick = { onMeasure(port ?: defaultPort) },
+            enabled = !busy && (!needsPort || (port != null && port in 1..65535)),
         ) {
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -914,7 +937,7 @@ private fun LatencyBody(
         )
 
         else -> {
-            // Each probe is a handshake, so report the distribution rather than
+            // Each probe is a round trip, so report the distribution rather than
             // a single number that hides a bad tail.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 result.samples.forEach { sample ->
@@ -932,8 +955,9 @@ private fun LatencyBody(
                 value = "${result.min} / ${result.max} ms",
             )
             FieldRow(label = strings.latencyJitter, value = latencyValue(result.jitter))
+            val method = if (result.transport == LatencyTransport.Icmp) strings.latencyIcmp else strings.latencyTcp
             Text(
-                text = "${result.host}:${result.port} · ${strings.latencyNote}",
+                text = "$method · ${if (result.transport == LatencyTransport.Icmp) strings.latencyNote else strings.latencyTcpNote}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
