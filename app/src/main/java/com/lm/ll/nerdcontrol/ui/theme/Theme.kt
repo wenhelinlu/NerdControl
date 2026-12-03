@@ -86,8 +86,17 @@ enum class Palette(val tag: String) {
  * is not "primary", and an offline one is not necessarily an "error".
  *
  * Brand keeps its own greens so the pill reads the same as it always has; Monet
- * derives them from the wallpaper scheme, because a fixed green pill can clash
- * with (or vanish into) a surface the user's wallpaper produced.
+ * derives the failure states from the wallpaper scheme, because a fixed red pill
+ * can clash with (or vanish into) a surface the user's wallpaper produced.
+ *
+ * "Online" is the exception: it is the same green under both palettes. Green is
+ * the whole point of the reading — an online VPS said "running" with a dot in
+ * the user's wallpaper accent (blue, purple, orange…) looked like an arbitrary
+ * decoration, or worse, like a warning. A pill tinted by the scheme is fine;
+ * the dot that carries the meaning is not the place to show off the palette.
+ *
+ * The pill paints its label in this colour too, so each value is the darker or
+ * lighter of the pair below depending on the theme it is drawn on.
  */
 data class StatusColors(
     val online: Color,
@@ -100,10 +109,17 @@ val LocalStatusColors = staticCompositionLocalOf {
     StatusColors(StatusOnline, StatusOffline, StatusUnknown)
 }
 
-private fun ColorScheme.toStatusColors() = StatusColors(
-    online = primary,
+private fun ColorScheme.toStatusColors(dark: Boolean) = StatusColors(
+    // Fixed green, not `primary`: see the note on [StatusColors.online].
+    online = if (dark) StatusOnlineDark else StatusOnline,
     offline = error,
     unknown = outline,
+)
+
+private fun brandStatusColors(dark: Boolean) = StatusColors(
+    online = if (dark) StatusOnlineDark else StatusOnline,
+    offline = StatusOffline,
+    unknown = StatusUnknown,
 )
 
 /**
@@ -140,8 +156,8 @@ fun NerdControlTheme(
 ) {
     val colorScheme = paletteScheme(palette, darkTheme)
     val statusColors = when (palette) {
-        Palette.Monet -> colorScheme.toStatusColors()
-        Palette.Brand -> StatusColors(StatusOnline, StatusOffline, StatusUnknown)
+        Palette.Monet -> colorScheme.toStatusColors(darkTheme)
+        Palette.Brand -> brandStatusColors(darkTheme)
     }
     CompositionLocalProvider(LocalStatusColors provides statusColors) {
         MaterialTheme(
