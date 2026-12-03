@@ -6,8 +6,8 @@ plugins {
 // CI overrides these from the git tag, so a release never ships with the
 // version baked into the repository by hand. Keep the defaults in step with the
 // most recent tag so a local build reports the same version as the release.
-val appVersionName: String = providers.gradleProperty("appVersionName").getOrElse("1.1.2")
-val appVersionCode: Int = providers.gradleProperty("appVersionCode").getOrElse("10102").toInt()
+val appVersionName: String = providers.gradleProperty("appVersionName").getOrElse("1.1.3")
+val appVersionCode: Int = providers.gradleProperty("appVersionCode").getOrElse("10103").toInt()
 
 android {
     namespace = "com.lm.ll.nerdcontrol"
