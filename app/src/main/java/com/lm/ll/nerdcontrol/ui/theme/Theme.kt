@@ -85,18 +85,22 @@ enum class Palette(val tag: String) {
  * Semantic colours that are not part of Material's [ColorScheme]: an online VPS
  * is not "primary", and an offline one is not necessarily an "error".
  *
- * Brand keeps its own greens so the pill reads the same as it always has; Monet
- * derives the failure states from the wallpaper scheme, because a fixed red pill
- * can clash with (or vanish into) a surface the user's wallpaper produced.
- *
- * "Online" is the exception: it is the same green under both palettes. Green is
- * the whole point of the reading — an online VPS said "running" with a dot in
+ * None of the three follows the palette. "Online" was the first to stop: green
+ * is the whole point of the reading, and an online VPS "running" with a dot in
  * the user's wallpaper accent (blue, purple, orange…) looked like an arbitrary
- * decoration, or worse, like a warning. A pill tinted by the scheme is fine;
- * the dot that carries the meaning is not the place to show off the palette.
+ * decoration, or worse, like a warning.
  *
- * The pill paints its label in this colour too, so each value is the darker or
- * lighter of the pair below depending on the theme it is drawn on.
+ * "Offline" and "unknown" used to come from the scheme — `error` and `outline`.
+ * Those are a fill and a hairline; the pill also paints its label in the same
+ * colour, and as text they read 2.0:1 (dark `error`) and 3.3:1 (light
+ * `outline`). Fixing that in place would have meant second-guessing the
+ * wallpaper's own colours, so they now use fixed values too. What the palette
+ * really needs to control is the surface around the pill, and it still does.
+ *
+ * Every value is a text colour, because the pill writes its label in the same
+ * colour it paints the dot. That is why each state has a light and a dark
+ * variant rather than one mid-tone: the values have to clear 4.5:1 against the
+ * tinted pill background, and one value cannot do that on both cards.
  */
 data class StatusColors(
     val online: Color,
@@ -104,22 +108,19 @@ data class StatusColors(
     val unknown: Color,
 )
 
-/** The status colours for the active palette. */
+/** The status colours for the active theme; the palette does not change them. */
 val LocalStatusColors = staticCompositionLocalOf {
     StatusColors(StatusOnline, StatusOffline, StatusUnknown)
 }
 
-private fun ColorScheme.toStatusColors(dark: Boolean) = StatusColors(
-    // Fixed green, not `primary`: see the note on [StatusColors.online].
+/**
+ * The status colours for [dark], independent of the palette — see the note on
+ * [StatusColors] for why none of the three follows the wallpaper.
+ */
+private fun statusColorsFor(dark: Boolean) = StatusColors(
     online = if (dark) StatusOnlineDark else StatusOnline,
-    offline = error,
-    unknown = outline,
-)
-
-private fun brandStatusColors(dark: Boolean) = StatusColors(
-    online = if (dark) StatusOnlineDark else StatusOnline,
-    offline = StatusOffline,
-    unknown = StatusUnknown,
+    offline = if (dark) StatusOfflineDark else StatusOffline,
+    unknown = if (dark) StatusUnknownDark else StatusUnknown,
 )
 
 /**
@@ -155,10 +156,7 @@ fun NerdControlTheme(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = paletteScheme(palette, darkTheme)
-    val statusColors = when (palette) {
-        Palette.Monet -> colorScheme.toStatusColors(darkTheme)
-        Palette.Brand -> brandStatusColors(darkTheme)
-    }
+    val statusColors = statusColorsFor(darkTheme)
     CompositionLocalProvider(LocalStatusColors provides statusColors) {
         MaterialTheme(
             colorScheme = colorScheme,

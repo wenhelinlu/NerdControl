@@ -49,11 +49,17 @@ val ErrorRed = Color(0xFFB3261E)
 val ErrorRedDark = Color(0xFFF2B8B5)
 
 // Status colours carry meaning, so they are fixed rather than derived from the
-// palette — with one catch: the pill prints its own text in the same colour, and
-// the old mid-tone green only reached ~2.9:1 on a light card. Both greens below
-// clear 4.5:1 on the tinted pill background of their own theme (measured against
-// the Monet card too, which is the worst case).
+// palette, and each has a light and a dark value for one reason: the pill prints
+// its own label in the same colour, so every one of these is really a text
+// colour. They are tuned to clear 4.5:1 against the *tinted* pill background
+// (the pill fills itself at 14% of the colour), on both palettes' cards — the
+// Monet card is the worst case and the one these numbers are measured against.
+//
+// The old values only worked as fills: 0x2E9E6B reached 2.9:1 on a light card
+// and 0xB3543E reached 2.0:1 on a dark one.
 val StatusOnline = Color(0xFF166B45)
 val StatusOnlineDark = Color(0xFF55C58E)
-val StatusOffline = Color(0xFFB3543E)
-val StatusUnknown = Color(0xFF8B8B8B)
+val StatusOffline = Color(0xFF9C422F)
+val StatusOfflineDark = Color(0xFFE09B84)
+val StatusUnknown = Color(0xFF5C5C5C)
+val StatusUnknownDark = Color(0xFFB0B0B0)

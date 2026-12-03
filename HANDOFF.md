@@ -426,5 +426,5 @@ git grep -nE 'ZR7YK-VPG1T|fb2c018d|ca7a16ec|ecbc3e44|640becac|private_1nyF|107\.
 - **RackNerd 没有强制关机**：SolusVM 的 `shutdown` 是优雅关机，`kill` 不存在。所以 `PowerAction.Kill` 在 RackNerd 上降级成 `shutdown`，界面上也不显示「强制关机」按钮。
 - **内存可能显示「用量未上报」而非 0%**：见 5.5，是面板桩数据。
 - **`Byte` 单位**：两家都返回**字节**数（不是 GB/MB）。早期实现按 GB/MB 换算，把真实数字放大了 2^20 倍。现在统一 `formatBytes`。
-- **「在线」的绿是固定色，不跟配色走**：别的状态色（offline / unknown）在 Material You 下取自壁纸配色，但 online 在两套 palette 下都是同一个绿（`StatusOnline` / `StatusOnlineDark`）。理由是绿色本身就是这个状态的含义——用壁纸主题色的点表示「运行中」会被读成装饰，甚至读成警告。配色仍然决定药丸的底色和描边。别「统一」成 `colorScheme.primary`。
-- **状态色分亮暗两值**：药丸用同一个颜色画点和文字，旧的中间调绿色在亮色卡片上只有 2.9:1 对比度。`StatusOnline`（亮）/ `StatusOnlineDark`（暗）各自在自己的药丸底色上过 4.5:1。状态色的对比度是按 tint 后的药丸底色算的，不是按卡片底色。
+- **状态色全是固定色，不跟配色走**：online / offline / unknown 在两套 palette、明暗两种主题下都取自 `Color.kt` 里的六个固定值（`StatusOnline` / `StatusOffline` / `StatusUnknown` 及各自 `…Dark`），`Theme.kt` 的 `statusColorsFor(dark)` 只按明暗挑一组。理由有两个：绿色本身就是「运行中」的含义，用壁纸主题色的点表示在线会被读成装饰甚至警告（旧实现里 Monet 取 `colorScheme.primary`，壁纸是蓝紫时点也是蓝紫）；而且旧实现让 offline 取 `error`、unknown 取 `outline`，那两个值本是填充色和分隔线，药丸却用同一颜色写文字，实测暗色 error 只有 2.0:1、亮色 outline 只有 3.3:1，根本读不清。别「统一」回 `colorScheme.primary` / `error` / `outline`。
+- **状态色分亮暗两值，对比度按 tint 后的药丸底色算**：药丸用 `color.copy(alpha = 0.14f)` 画自己的底、同一颜色写文字，所以每个状态色其实是个文字色，必须对**自己 tint 过的那层底**过 4.5:1（不是对卡片底）。旧的中间调值当初当填充色挑的，实测 2.9:1（亮）、2.0:1（暗）。现在的六个值在两套 palette 上都实测 ≥4.5:1，最差的是 Monet 亮 4.56。改色时请用 `.tmp/pillprobe.py`（截图 + uiautomator dump，逐药丸算 WCAG 对比度）复测，别只看卡片。
